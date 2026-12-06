@@ -274,18 +274,19 @@ func (r *TaskReference) Update(s *xorm.Session, a web.Auth) error {
 	if err != nil {
 		return err
 	}
+	// Integrations re-push unchanged state; that must not bump updated or fire events.
+	if existed && existing.sameContent(r) {
+		*r = *existing
+		return addCreatorsToTaskReferences(s, []*TaskReference{r})
+	}
+
+	doer, err := user.GetUserByID(s, a.GetID())
+	if err != nil {
+		return err
+	}
+
 	var event events.Event
 	if existed {
-		// Integrations re-push unchanged state; that must not bump updated or fire events.
-		if existing.sameContent(r) {
-			*r = *existing
-			return addCreatorsToTaskReferences(s, []*TaskReference{r})
-		}
-
-		doer, err := user.GetUserByID(s, a.GetID())
-		if err != nil {
-			return err
-		}
 		r.ID = existing.ID
 		r.CreatedByID = existing.CreatedByID
 		r.Created = existing.Created
@@ -298,10 +299,6 @@ func (r *TaskReference) Update(s *xorm.Session, a web.Auth) error {
 		}
 		event = &TaskReferenceUpdatedEvent{Task: &task, Reference: r, Doer: doer}
 	} else {
-		doer, err := user.GetUserByID(s, a.GetID())
-		if err != nil {
-			return err
-		}
 		r.CreatedByID = doer.ID
 		if _, err = s.Insert(r); err != nil {
 			return err
