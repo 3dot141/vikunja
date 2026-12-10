@@ -9114,7 +9114,16 @@ export type ProjectTeamsDeleteData = {
         project: number;
         team: number;
     };
-    query?: never;
+    query?: {
+        /**
+         * Keep the webhooks created by users who lose access. They transfer to you with the same destination if you can write to the project; otherwise they are disabled. By default they are deleted. Your own webhooks are deleted if you lose access.
+         */
+        keep_webhooks?: boolean;
+        /**
+         * Delete the link shares created by users who lose access. By default they keep working.
+         */
+        revoke_link_shares?: boolean;
+    };
     url: '/projects/{project}/teams/{team}';
 };
 
@@ -9269,7 +9278,16 @@ export type ProjectUsersDeleteData = {
         project: number;
         user: string;
     };
-    query?: never;
+    query?: {
+        /**
+         * Keep the webhooks created by users who lose access. They transfer to you with the same destination if you can write to the project; otherwise they are disabled. By default they are deleted. Your own webhooks are deleted if you lose access.
+         */
+        keep_webhooks?: boolean;
+        /**
+         * Delete the link shares created by users who lose access. By default they keep working.
+         */
+        revoke_link_shares?: boolean;
+    };
     url: '/projects/{project}/users/{user}';
 };
 
@@ -11480,7 +11498,16 @@ export type TeamsDeleteData = {
     path: {
         id: number;
     };
-    query?: never;
+    query?: {
+        /**
+         * Keep the webhooks created by users who lose access. They transfer to you with the same destination if you can write to the project; otherwise they are disabled. By default they are deleted. Your own webhooks are deleted if you lose access.
+         */
+        keep_webhooks?: boolean;
+        /**
+         * Delete the link shares created by users who lose access. By default they keep working.
+         */
+        revoke_link_shares?: boolean;
+    };
     url: '/teams/{id}';
 };
 
@@ -11652,7 +11679,16 @@ export type TeamsMembersRemoveData = {
          */
         user: string;
     };
-    query?: never;
+    query?: {
+        /**
+         * Keep the webhooks created by users who lose access. They transfer to you with the same destination if you can write to the project; otherwise they are disabled. By default they are deleted. Your own webhooks are deleted if you lose access.
+         */
+        keep_webhooks?: boolean;
+        /**
+         * Delete the link shares created by users who lose access. By default they keep working.
+         */
+        revoke_link_shares?: boolean;
+    };
     url: '/teams/{team}/members/{user}';
 };
 
