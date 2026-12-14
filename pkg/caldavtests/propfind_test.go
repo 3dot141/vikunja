@@ -674,15 +674,20 @@ func TestPropfindCalendarColorOfAProjectWithoutOne(t *testing.T) {
 	}})
 }
 
+// leaves returns each leaf's path below n, e.g. "{DAV:}privilege/{DAV:}read".
 func leaves(n xmlNode) []string {
-	if len(n.Children) == 0 {
-		return []string{"{" + n.XMLName.Space + "}" + n.XMLName.Local}
-	}
-	var names []string
+	var out []string
 	for _, c := range n.Children {
-		names = append(names, leaves(c)...)
+		name := "{" + c.XMLName.Space + "}" + c.XMLName.Local
+		if len(c.Children) == 0 {
+			out = append(out, name)
+			continue
+		}
+		for _, p := range leaves(c) {
+			out = append(out, name+"/"+p)
+		}
 	}
-	return names
+	return out
 }
 
 const propfindPrivilegesAndReports = `<?xml version="1.0" encoding="utf-8" ?>
@@ -695,9 +700,13 @@ const propfindPrivilegesAndReports = `<?xml version="1.0" encoding="utf-8" ?>
 
 func TestPropfindCollectionPrivilegesAndReports(t *testing.T) {
 	e := setupTestEnv(t)
-	reports := []string{"{urn:ietf:params:xml:ns:caldav}calendar-query", "{urn:ietf:params:xml:ns:caldav}calendar-multiget", "{DAV:}sync-collection"}
-	readWrite := []string{"{DAV:}read", "{DAV:}write"}
-	readOnly := []string{"{DAV:}read"}
+	reports := []string{
+		"{DAV:}supported-report/{DAV:}report/{urn:ietf:params:xml:ns:caldav}calendar-query",
+		"{DAV:}supported-report/{DAV:}report/{urn:ietf:params:xml:ns:caldav}calendar-multiget",
+		"{DAV:}supported-report/{DAV:}report/{DAV:}sync-collection",
+	}
+	readWrite := []string{"{DAV:}privilege/{DAV:}read", "{DAV:}privilege/{DAV:}write"}
+	readOnly := []string{"{DAV:}privilege/{DAV:}read"}
 
 	tests := []struct {
 		name       string
@@ -727,13 +736,13 @@ func TestPropfindCollectionPrivilegesAndReports(t *testing.T) {
 			name:       "saved filter",
 			username:   testuser1.Username,
 			path:       savedFilter(t, &testuser1, "project_id = 6"),
-			privileges: []string{"{DAV:}read", "{DAV:}write-content", "{DAV:}unbind"},
+			privileges: []string{"{DAV:}privilege/{DAV:}read", "{DAV:}privilege/{DAV:}write-content", "{DAV:}privilege/{DAV:}unbind"},
 		},
 		{
 			name:       "favorites",
 			username:   testuser1.Username,
 			path:       "/dav/projects/-1",
-			privileges: []string{"{DAV:}read", "{DAV:}write-content", "{DAV:}unbind"},
+			privileges: []string{"{DAV:}privilege/{DAV:}read", "{DAV:}privilege/{DAV:}write-content", "{DAV:}privilege/{DAV:}unbind"},
 		},
 	}
 	for _, tc := range tests {
