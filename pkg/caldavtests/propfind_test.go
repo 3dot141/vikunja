@@ -749,6 +749,21 @@ func TestPropfindCollectionPrivilegesAndReports(t *testing.T) {
 		})
 	}
 
+	t.Run("include adds current-user-privilege-set to allprop", func(t *testing.T) {
+		rec := caldavRequest(t, e, "PROPFIND", "/dav/projects/36", `<?xml version="1.0" encoding="utf-8" ?>
+<D:propfind xmlns:D="DAV:">
+  <D:allprop/>
+  <D:include><D:current-user-privilege-set/></D:include>
+</D:propfind>`, map[string]string{
+			"Authorization": basicAuthHeader(testuser15.Username, fixturePassword),
+			"Depth":         "0",
+		})
+		require.Equal(t, 207, rec.Code, "Body:\n%s", rec.Body.String())
+		responses := parseDAVResponses(t, rec)
+		require.Len(t, responses, 1)
+		assert.ElementsMatch(t, readWrite, leaves(responses[0].Propstats[200][davName("current-user-privilege-set")]))
+	})
+
 	t.Run("home set lists each calendar's own privileges", func(t *testing.T) {
 		rec := caldavPROPFIND(t, e, homeSetHref, "1", PropfindCurrentUserPrivilegeSet)
 		require.Equal(t, 207, rec.Code, "Body:\n%s", rec.Body.String())
