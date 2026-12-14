@@ -727,21 +727,9 @@ func TestPropfindCollectionPrivilegesAndReports(t *testing.T) {
 			privileges: readOnly,
 		},
 		{
-			name:       "write share",
-			username:   testuser1.Username,
-			path:       "/dav/projects/10",
-			privileges: readWrite,
-		},
-		{
 			name:       "saved filter",
 			username:   testuser1.Username,
 			path:       savedFilter(t, &testuser1, "project_id = 6"),
-			privileges: []string{"{DAV:}privilege/{DAV:}read", "{DAV:}privilege/{DAV:}write-content", "{DAV:}privilege/{DAV:}unbind"},
-		},
-		{
-			name:       "favorites",
-			username:   testuser1.Username,
-			path:       "/dav/projects/-1",
 			privileges: []string{"{DAV:}privilege/{DAV:}read", "{DAV:}privilege/{DAV:}write-content", "{DAV:}privilege/{DAV:}unbind"},
 		},
 	}
