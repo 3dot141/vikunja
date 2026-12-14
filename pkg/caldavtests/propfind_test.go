@@ -727,13 +727,13 @@ func TestPropfindCollectionPrivilegesAndReports(t *testing.T) {
 			name:       "saved filter",
 			username:   testuser1.Username,
 			path:       savedFilter(t, &testuser1, "project_id = 6"),
-			privileges: []string{"{DAV:}read", "{DAV:}write-content", "{DAV:}bind", "{DAV:}unbind"},
+			privileges: []string{"{DAV:}read", "{DAV:}write-content", "{DAV:}unbind"},
 		},
 		{
 			name:       "favorites",
 			username:   testuser1.Username,
 			path:       "/dav/projects/-1",
-			privileges: []string{"{DAV:}read", "{DAV:}write-content", "{DAV:}bind", "{DAV:}unbind"},
+			privileges: []string{"{DAV:}read", "{DAV:}write-content", "{DAV:}unbind"},
 		},
 	}
 	for _, tc := range tests {

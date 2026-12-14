@@ -278,10 +278,13 @@ func newCollectionResource(info *caldavpkg.CalendarInfo, access *caldavpkg.Acces
 func privileges(access caldavpkg.Access) wrappedNames {
 	names := []xml.Name{davName("read")}
 	switch {
-	case access.WriteObjects && access.SetColor:
+	case access.WriteObjects && access.SetColor && access.CreateObjects:
 		names = append(names, davName("write"))
 	case access.WriteObjects:
-		names = append(names, davName("write-content"), davName("bind"), davName("unbind"))
+		names = append(names, davName("write-content"), davName("unbind"))
+		if access.CreateObjects {
+			names = append(names, davName("bind"))
+		}
 	}
 	return wrappedNames{
 		wrappers: []xml.Name{davName("privilege")},
