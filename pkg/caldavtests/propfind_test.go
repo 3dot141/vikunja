@@ -673,3 +673,98 @@ func TestPropfindCalendarColorOfAProjectWithoutOne(t *testing.T) {
 		notFound: []xml.Name{calendarColor},
 	}})
 }
+
+// leaves names the innermost elements, e.g. each privilege inside its DAV:privilege.
+func leaves(n xmlNode) []string {
+	if len(n.Children) == 0 {
+		return []string{"{" + n.XMLName.Space + "}" + n.XMLName.Local}
+	}
+	var names []string
+	for _, c := range n.Children {
+		names = append(names, leaves(c)...)
+	}
+	return names
+}
+
+const propfindPrivilegesAndReports = `<?xml version="1.0" encoding="utf-8" ?>
+<D:propfind xmlns:D="DAV:">
+  <D:prop>
+    <D:current-user-privilege-set/>
+    <D:supported-report-set/>
+  </D:prop>
+</D:propfind>`
+
+// RFC 3744 §5.4, RFC 4791 §7: privileges follow the OPTIONS Allow header.
+func TestPropfindCollectionPrivilegesAndReports(t *testing.T) {
+	e := setupTestEnv(t)
+	reports := []string{"{urn:ietf:params:xml:ns:caldav}calendar-query", "{urn:ietf:params:xml:ns:caldav}calendar-multiget", "{DAV:}sync-collection"}
+	readWrite := []string{"{DAV:}read", "{DAV:}write"}
+	readOnly := []string{"{DAV:}read"}
+
+	tests := []struct {
+		name       string
+		username   string
+		path       string
+		privileges []string
+	}{
+		{
+			name:       "owner",
+			username:   testuser15.Username,
+			path:       "/dav/projects/36",
+			privileges: readWrite,
+		},
+		{
+			name:       "read share",
+			username:   testuser1.Username,
+			path:       "/dav/projects/9",
+			privileges: readOnly,
+		},
+		{
+			name:       "write share",
+			username:   testuser1.Username,
+			path:       "/dav/projects/10",
+			privileges: readWrite,
+		},
+		{
+			name:       "saved filter",
+			username:   testuser1.Username,
+			path:       savedFilter(t, &testuser1, "project_id = 6"),
+			privileges: []string{"{DAV:}read", "{DAV:}write-content", "{DAV:}bind", "{DAV:}unbind"},
+		},
+		{
+			name:       "favorites",
+			username:   testuser1.Username,
+			path:       "/dav/projects/-1",
+			privileges: []string{"{DAV:}read", "{DAV:}write-content", "{DAV:}bind", "{DAV:}unbind"},
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			rec := caldavRequest(t, e, "PROPFIND", tc.path, propfindPrivilegesAndReports, map[string]string{
+				"Authorization": basicAuthHeader(tc.username, fixturePassword),
+				"Depth":         "0",
+			})
+			require.Equal(t, 207, rec.Code, "Body:\n%s", rec.Body.String())
+			responses := parseDAVResponses(t, rec)
+			require.Len(t, responses, 1)
+			props := responses[0].Propstats[200]
+			assert.ElementsMatch(t, tc.privileges, leaves(props[davName("current-user-privilege-set")]))
+			assert.ElementsMatch(t, reports, leaves(props[davName("supported-report-set")]))
+			assert.Empty(t, responses[0].Propstats[404])
+		})
+	}
+
+	t.Run("home set lists each calendar's own privileges", func(t *testing.T) {
+		rec := caldavPROPFIND(t, e, homeSetHref, "1", PropfindCurrentUserPrivilegeSet)
+		require.Equal(t, 207, rec.Code, "Body:\n%s", rec.Body.String())
+		got := map[string][]string{}
+		for _, r := range parseDAVResponses(t, rec) {
+			if r.Href == homeSetHref {
+				continue
+			}
+			got[r.Href] = leaves(r.Propstats[200][davName("current-user-privilege-set")])
+		}
+		assert.ElementsMatch(t, readWrite, got["/dav/projects/36"])
+		assert.ElementsMatch(t, readOnly, got["/dav/projects/26"])
+	})
+}

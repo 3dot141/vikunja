@@ -77,6 +77,12 @@ func resolveProps(ctx propContext, props []propDef, names []xml.Name) (found []p
 	return found, missing
 }
 
+// calendar-data is not owed to allprop (RFC 4918 §9.1, RFC 4791 §9.6); it would send every task body on Depth: 1.
+// RFC 3253 and RFC 3744 §5 leave their properties out of allprop too.
+func inAllprop(name xml.Name) bool {
+	return name != propCalendarData && name != propSupportedReportSet && name != propPrivilegeSet
+}
+
 // answer lists what the resource has; anything else a client asks for is not found.
 func (r davResource) answer(ctx propContext, req propfindRequest) msResponse {
 	switch req := req.(type) {
@@ -87,8 +93,7 @@ func (r davResource) answer(ctx propContext, req propfindRequest) msResponse {
 		var found []prop
 		answered := map[xml.Name]bool{}
 		for _, def := range r.props {
-			// Not owed to allprop (RFC 4918 §9.1, RFC 4791 §9.6); it would send every task body on Depth: 1.
-			if def.name == propCalendarData {
+			if !inAllprop(def.name) {
 				continue
 			}
 			if value, has := def.resolve(ctx); has {
@@ -104,7 +109,7 @@ func (r davResource) answer(ctx propContext, req propfindRequest) msResponse {
 	case propNameRequest:
 		var names []prop
 		for _, def := range r.props {
-			if def.name == propCalendarData {
+			if !inAllprop(def.name) {
 				continue
 			}
 			if _, has := def.resolve(ctx); has {
@@ -127,6 +132,8 @@ var (
 	propGetETag              = davName("getetag")
 	propGetLastModified      = davName("getlastmodified")
 	propSyncToken            = davName("sync-token")
+	propPrivilegeSet         = davName("current-user-privilege-set")
+	propSupportedReportSet   = davName("supported-report-set")
 	propGetCTag              = xml.Name{
 		Space: nsCalendarServer,
 		Local: "getctag",
@@ -145,6 +152,12 @@ var (
 	collectionType = element{name: davName("collection")}
 	principalType  = element{name: davName("principal")}
 	calendarType   = element{name: calDAVName("calendar")}
+
+	// RFC 3253 §3.1.5
+	supportedReports = wrappedNames{
+		wrappers: []xml.Name{davName("supported-report"), davName("report")},
+		names:    []xml.Name{calDAVName("calendar-query"), calDAVName("calendar-multiget"), davName("sync-collection")},
+	}
 
 	supportedComponents = elementsValue{
 		{
@@ -247,9 +260,11 @@ type collectionResource struct {
 	owner     *user.User
 	etag      string
 	syncToken string
+	// nil unless the request asks for it: loading it costs queries per calendar.
+	access *caldavpkg.Access
 }
 
-func newCollectionResource(info *caldavpkg.CalendarInfo) *collectionResource {
+func newCollectionResource(info *caldavpkg.CalendarInfo, access *caldavpkg.Access) *collectionResource {
 	project := info.Calendar.Project()
 	return &collectionResource{
 		href:      collectionHref(project.ID),
@@ -257,6 +272,22 @@ func newCollectionResource(info *caldavpkg.CalendarInfo) *collectionResource {
 		owner:     info.Owner,
 		etag:      info.ETag,
 		syncToken: info.SyncToken(),
+		access:    access,
+	}
+}
+
+// privileges mirrors the Allow header from OPTIONS (RFC 3744 §3).
+func privileges(access caldavpkg.Access) wrappedNames {
+	names := []xml.Name{davName("read")}
+	switch {
+	case access.WriteObjects && access.SetColor:
+		names = append(names, davName("write"))
+	case access.WriteObjects:
+		names = append(names, davName("write-content"), davName("bind"), davName("unbind"))
+	}
+	return wrappedNames{
+		wrappers: []xml.Name{davName("privilege")},
+		names:    names,
 	}
 }
 
@@ -288,6 +319,16 @@ func (r *collectionResource) dav() davResource {
 				name: propGetLastModified,
 				resolve: func(propContext) (propValue, bool) {
 					return modTime(r.project.Updated)
+				},
+			},
+			fixed(propSupportedReportSet, supportedReports),
+			{
+				name: propPrivilegeSet,
+				resolve: func(propContext) (propValue, bool) {
+					if r.access == nil {
+						return nil, false
+					}
+					return privileges(*r.access), true
 				},
 			},
 		},
