@@ -77,8 +77,7 @@ func resolveProps(ctx propContext, props []propDef, names []xml.Name) (found []p
 	return found, missing
 }
 
-// calendar-data is not owed to allprop (RFC 4918 §9.1, RFC 4791 §9.6); it would send every task body on Depth: 1.
-// RFC 3253 and RFC 3744 §5 leave their properties out of allprop too.
+// calendar-data would send every task body on Depth: 1; RFC 3253/3744 props are excluded too (RFC 4918 §9.1).
 func inAllprop(name xml.Name) bool {
 	return name != propCalendarData && name != propSupportedReportSet && name != propPrivilegeSet
 }
@@ -153,7 +152,6 @@ var (
 	principalType  = element{name: davName("principal")}
 	calendarType   = element{name: calDAVName("calendar")}
 
-	// RFC 3253 §3.1.5
 	supportedReports = wrappedNames{
 		wrappers: []xml.Name{davName("supported-report"), davName("report")},
 		names:    []xml.Name{calDAVName("calendar-query"), calDAVName("calendar-multiget"), davName("sync-collection")},

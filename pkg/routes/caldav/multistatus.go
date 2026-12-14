@@ -85,7 +85,6 @@ func (v elementsValue) writeValue(w *xmlWriter) {
 	}
 }
 
-// wrappedNames writes each name as an empty element inside wrappers, outermost first.
 type wrappedNames struct {
 	wrappers []xml.Name
 	names    []xml.Name

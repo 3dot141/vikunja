@@ -674,7 +674,6 @@ func TestPropfindCalendarColorOfAProjectWithoutOne(t *testing.T) {
 	}})
 }
 
-// leaves names the innermost elements, e.g. each privilege inside its DAV:privilege.
 func leaves(n xmlNode) []string {
 	if len(n.Children) == 0 {
 		return []string{"{" + n.XMLName.Space + "}" + n.XMLName.Local}
@@ -694,7 +693,6 @@ const propfindPrivilegesAndReports = `<?xml version="1.0" encoding="utf-8" ?>
   </D:prop>
 </D:propfind>`
 
-// RFC 3744 §5.4, RFC 4791 §7: privileges follow the OPTIONS Allow header.
 func TestPropfindCollectionPrivilegesAndReports(t *testing.T) {
 	e := setupTestEnv(t)
 	reports := []string{"{urn:ietf:params:xml:ns:caldav}calendar-query", "{urn:ietf:params:xml:ns:caldav}calendar-multiget", "{DAV:}sync-collection"}
