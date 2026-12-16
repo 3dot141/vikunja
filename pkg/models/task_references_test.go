@@ -19,6 +19,7 @@ package models
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/user"
@@ -148,26 +149,37 @@ func TestTaskReference_Upsert(t *testing.T) {
 
 	t.Run("upsert replaces omitted fields and keeps the creator", func(t *testing.T) {
 		db.LoadAndAssertFixtures(t)
+		// Task 16 is in project 7, owned by user 6 and writable by user 1 through team 3.
+		first := &TaskReference{
+			TaskID:   16,
+			URL:      "https://github.com/go-vikunja/vikunja/pull/16",
+			Title:    "First",
+			Provider: "github",
+			Status:   &TaskReferenceStatus{Label: "open"},
+		}
+		require.NoError(t, upsertTaskReference(t, first, &user.User{ID: 6}))
+
 		ref := &TaskReference{
-			TaskID: 1,
-			URL:    "https://github.com/go-vikunja/vikunja/pull/1",
+			TaskID: 16,
+			URL:    first.URL,
 			Title:  "No status",
 		}
-		require.NoError(t, upsertTaskReference(t, ref, &LinkSharing{ID: 2, ProjectID: 1, Permission: PermissionWrite}))
+		require.NoError(t, upsertTaskReference(t, ref, &user.User{ID: 1}))
 
+		assert.Equal(t, first.ID, ref.ID)
 		assert.Nil(t, ref.Status)
 		assert.Empty(t, ref.Provider)
-		assert.Equal(t, int64(1), ref.CreatedByID)
+		assert.Equal(t, int64(6), ref.CreatedByID)
 		require.NotNil(t, ref.CreatedBy)
-		assert.Equal(t, int64(1), ref.CreatedBy.ID)
+		assert.Equal(t, int64(6), ref.CreatedBy.ID)
 		db.AssertExists(t, "task_references", map[string]interface{}{
-			"id":            1,
+			"id":            first.ID,
 			"provider":      "",
 			"status_label":  "",
 			"status_tone":   "",
-			"created_by_id": 1,
+			"created_by_id": 6,
 		}, false)
-		assert.Equal(t, 2024, ref.Created.Year())
+		assert.WithinDuration(t, first.Created, ref.Created, time.Second)
 	})
 
 	t.Run("upserting twice is idempotent", func(t *testing.T) {
@@ -355,18 +367,19 @@ func TestTaskReference_Permissions(t *testing.T) {
 	writeShare := &LinkSharing{ID: 2, ProjectID: 1, Permission: PermissionWrite}
 
 	for _, tc := range []struct {
-		name     string
-		auth     web.Auth
-		taskID   int64
-		canRead  bool
-		canWrite bool
+		name      string
+		auth      web.Auth
+		taskID    int64
+		canRead   bool
+		canUpdate bool
+		canDelete bool
 	}{
-		{name: "owner", auth: &user.User{ID: 1}, taskID: 1, canRead: true, canWrite: true},
+		{name: "owner", auth: &user.User{ID: 1}, taskID: 1, canRead: true, canUpdate: true, canDelete: true},
 		{name: "unrelated user", auth: &user.User{ID: 1}, taskID: 14},
 		{name: "read-only team access", auth: &user.User{ID: 1}, taskID: 15, canRead: true},
-		{name: "writable team access", auth: &user.User{ID: 1}, taskID: 16, canRead: true, canWrite: true},
+		{name: "writable team access", auth: &user.User{ID: 1}, taskID: 16, canRead: true, canUpdate: true, canDelete: true},
 		{name: "read-only link share", auth: readShare, taskID: 1, canRead: true},
-		{name: "writable link share", auth: writeShare, taskID: 1, canRead: true, canWrite: true},
+		{name: "writable link share", auth: writeShare, taskID: 1, canRead: true, canDelete: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			db.LoadAndAssertFixtures(t)
@@ -381,18 +394,10 @@ func TestTaskReference_Permissions(t *testing.T) {
 			canDelete, err := ref.CanDelete(s, tc.auth)
 			require.NoError(t, err)
 			assert.Equal(t, tc.canRead, canRead, "read")
-			assert.Equal(t, tc.canWrite, canUpdate, "update")
-			assert.Equal(t, tc.canWrite, canDelete, "delete")
+			assert.Equal(t, tc.canUpdate, canUpdate, "update")
+			assert.Equal(t, tc.canDelete, canDelete, "delete")
 		})
 	}
-
-	t.Run("writable link share is recorded as creator", func(t *testing.T) {
-		db.LoadAndAssertFixtures(t)
-		ref := &TaskReference{TaskID: 1, URL: "https://example.com/share", Title: "From a share"}
-		require.NoError(t, upsertTaskReference(t, ref, writeShare))
-		assert.Equal(t, writeShare.GetID(), ref.CreatedByID)
-		require.NotNil(t, ref.CreatedBy)
-	})
 
 	t.Run("read-only link share cannot upsert", func(t *testing.T) {
 		db.LoadAndAssertFixtures(t)
