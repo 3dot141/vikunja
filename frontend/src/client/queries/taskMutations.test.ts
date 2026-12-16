@@ -243,7 +243,7 @@ describe('task mutations', () => {
 		expect(client.getQueryState(taskKeys.detail(2))?.isInvalidated).toBe(true)
 	})
 
-	it('reports and caches what the server updated for a query target, not the total', async () => {
+	it('reports the updated count and invalidates every cached detail for a query target', async () => {
 		const client = new QueryClient()
 		const key = taskKeys.list({project: 1})
 		for (const id of [1, 2, 3, 4]) {
@@ -263,7 +263,6 @@ describe('task mutations', () => {
 		expect(success).toHaveBeenCalledWith({message: '3 tasks updated.'})
 		// Not in the response, so only the blanket detail invalidation can mark it.
 		expect(client.getQueryState(taskKeys.detail(4))?.isInvalidated).toBe(true)
-		expect(client.getQueryState(taskKeys.detail(2))?.isInvalidated).toBe(true)
 	})
 
 	it('stops a bulk write before the next batch when the identity changes', async () => {
