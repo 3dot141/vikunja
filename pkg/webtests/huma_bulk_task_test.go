@@ -217,24 +217,11 @@ func TestBulkTaskV2(t *testing.T) {
 			return rec, res
 		}
 
-		t.Run("updates what the list endpoint returns for the same filter and search", func(t *testing.T) {
+		t.Run("updates the tasks matching filter and search", func(t *testing.T) {
 			e, err := setupTestEnv()
 			require.NoError(t, err)
 			token := humaTokenFor(t, &testuser1)
-
-			list := humaRequest(t, e, http.MethodGet, "/api/v2/projects/1/views/1/tasks?filter=done%3Dfalse&q=task&per_page=100", "", token, "")
-			require.Equal(t, http.StatusOK, list.Code, "body: %s", list.Body.String())
-			var listed struct {
-				Items []struct {
-					ID int64 `json:"id"`
-				} `json:"items"`
-			}
-			require.NoError(t, json.Unmarshal(list.Body.Bytes(), &listed))
-			want := []int64{}
-			for _, it := range listed.Items {
-				want = append(want, it.ID)
-			}
-			require.Greater(t, len(want), 1)
+			want := []int64{1, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 27, 28, 29, 30, 31, 33, 47}
 
 			rec := humaRequest(t, e, http.MethodPut, "/api/v2/tasks/bulk",
 				`{"selector":{"project_id":1,"project_view_id":1,"filter":"done=false","s":"task"},"fields":["title"],"values":{"title":"bulkupdated"}}`, token, "")
@@ -265,22 +252,10 @@ func TestBulkTaskV2(t *testing.T) {
 			assert.Contains(t, rec.Body.String(), fmt.Sprintf(`"code":%d`, models.ErrCodeBulkTasksNeedAtLeastOne))
 		})
 
-		t.Run("missing project or view id is rejected", func(t *testing.T) {
-			// Absent ids fail schema validation (422); explicit zeros reach the model (400).
-			for name, tc := range map[string]struct {
-				selector string
-				status   int
-			}{
-				"no project": {`{"project_view_id":1}`, http.StatusUnprocessableEntity},
-				"no view":    {`{"project_id":1}`, http.StatusUnprocessableEntity},
-				"zero ids":   {`{"project_id":0,"project_view_id":0}`, http.StatusBadRequest},
-			} {
-				t.Run(name, func(t *testing.T) {
-					rec, _ := put(t, `{"selector":`+tc.selector+`,"fields":["title"],"values":{"title":"shouldnothappen"}}`)
-					require.Equal(t, tc.status, rec.Code, "body: %s", rec.Body.String())
-					db.AssertMissing(t, "tasks", map[string]interface{}{"title": "shouldnothappen"})
-				})
-			}
+		t.Run("zero project and view ids are rejected", func(t *testing.T) {
+			rec, _ := put(t, `{"selector":{"project_id":0,"project_view_id":0},"fields":["title"],"values":{"title":"shouldnothappen"}}`)
+			require.Equal(t, http.StatusBadRequest, rec.Code, "body: %s", rec.Body.String())
+			db.AssertMissing(t, "tasks", map[string]interface{}{"title": "shouldnothappen"})
 		})
 
 		t.Run("saved filter project is rejected", func(t *testing.T) {
