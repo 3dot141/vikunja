@@ -17,6 +17,8 @@
 package models
 
 import (
+	"fmt"
+
 	"code.vikunja.io/api/pkg/web"
 
 	"xorm.io/xorm"
@@ -58,10 +60,15 @@ func (bt *BulkTaskUpdate) resolveSelection(s *xorm.Session, a web.Auth) error {
 		FilterTimezone:     sel.FilterTimezone,
 		FilterIncludeNulls: sel.FilterIncludeNulls,
 		IncludeSubprojects: sel.IncludeSubprojects,
+		forceFlatTasks:     true,
 	}
-	tasks, err := tc.AllFlatTasks(s, a, sel.Search)
+	result, _, _, err := tc.ReadAll(s, a, sel.Search, 1, MaxTasksPerBulkUpdate+1)
 	if err != nil {
 		return err
+	}
+	tasks, ok := result.([]*Task)
+	if !ok {
+		return fmt.Errorf("unexpected task collection result type %T", result)
 	}
 	bt.TaskIDs = make([]int64, 0, len(tasks))
 	for _, t := range tasks {
