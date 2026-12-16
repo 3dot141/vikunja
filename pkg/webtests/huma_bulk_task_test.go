@@ -354,7 +354,7 @@ func TestBulkTaskV2(t *testing.T) {
 	})
 
 	t.Run("move into a bucket", func(t *testing.T) {
-		// Bucket 2 of project 1's kanban view 4 is full (limit 3); tasks 19 and 20 live in the writable projects 10 and 11.
+		// Bucket 2 is full (limit 3).
 		put := func(t *testing.T, body string) *httptest.ResponseRecorder {
 			t.Helper()
 			e, err := setupTestEnv()

@@ -1951,7 +1951,6 @@ func resolveLandingBucket(s *xorm.Session, a web.Auth, values *Task, fields []st
 			task.Done = values.Done
 		}
 		diverted := task.Done && view.DoneBucketID != 0 && view.DoneBucketID != bucket.ID
-		// A repeating task never stays in the done bucket.
 		rerouted := !task.Done && task.isRepeating() && view.DoneBucketID == bucket.ID
 		if !diverted && !rerouted {
 			entering = append(entering, &task)

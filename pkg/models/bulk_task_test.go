@@ -788,7 +788,7 @@ func TestBulkTask_MoveIntoBucket(t *testing.T) {
 
 		bucket := addBucket(t, s, targetView, 1)
 
-		// Task 27 is in project 1, bucket 1 already; only task 19 moves, so a limit of 1 fits.
+		// Task 27 is already in project 1.
 		_, err := move(s, []int64{19, 27}, bucket.ID)
 		require.NoError(t, err)
 		require.NoError(t, s.Commit())
