@@ -98,10 +98,10 @@ func (bt *BulkTask) canWriteTasks(s *xorm.Session, a web.Auth) (bool, error) {
 // @Failure 500 {object} models.Message "Internal error"
 // @Router /tasks/bulk [post]
 func (bt *BulkTask) Update(s *xorm.Session, a web.Auth) (err error) {
-	return bt.update(s, a, nil)
+	return bt.update(s, a, nil, false)
 }
 
-func (bt *BulkTask) update(s *xorm.Session, a web.Auth, changes *BulkTaskLabelChanges) error {
+func (bt *BulkTask) update(s *xorm.Session, a web.Auth, changes *BulkTaskLabelChanges, chooseBucket bool) error {
 	if changes.empty() {
 		if len(bt.Fields) == 0 {
 			return ErrBulkTaskFieldsRequired{}
@@ -111,7 +111,7 @@ func (bt *BulkTask) update(s *xorm.Session, a web.Auth, changes *BulkTaskLabelCh
 	if bt.Values == nil {
 		bt.Values = &Task{}
 	}
-	tasks, err := updateTasks(s, a, bt.Values, bt.TaskIDs, bt.Fields, changes)
+	tasks, err := updateTasks(s, a, bt.Values, bt.TaskIDs, bt.Fields, changes, chooseBucket)
 	if err != nil {
 		return err
 	}

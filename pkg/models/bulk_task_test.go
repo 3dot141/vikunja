@@ -512,12 +512,12 @@ func TestBulkTask_MoveIntoBucket(t *testing.T) {
 		require.NoError(t, (&TaskBucket{TaskID: taskID, ProjectViewID: viewID, BucketID: bucketID}).upsert(s))
 		require.NoError(t, upsertTaskPosition(s, &TaskPosition{TaskID: taskID, ProjectViewID: viewID, Position: position}))
 	}
-	move := func(s *xorm.Session, ids []int64, bucketID int64) (*BulkTask, error) {
-		bt := &BulkTask{
+	move := func(s *xorm.Session, ids []int64, bucketID int64) (*BulkTaskUpdate, error) {
+		bt := &BulkTaskUpdate{BulkTask: BulkTask{
 			TaskIDs: ids,
 			Fields:  []string{"project_id", "bucket_id"},
 			Values:  &Task{ProjectID: targetProject, BucketID: bucketID},
-		}
+		}}
 		allowed, err := bt.CanUpdate(s, u)
 		if err != nil || !allowed {
 			return bt, err
@@ -644,11 +644,11 @@ func TestBulkTask_MoveIntoBucket(t *testing.T) {
 		s := db.NewSession()
 		defer s.Close()
 
-		bt := &BulkTask{
+		bt := &BulkTaskUpdate{BulkTask: BulkTask{
 			TaskIDs: []int64{19},
 			Fields:  []string{"project_id", "bucket_id", "done"},
 			Values:  &Task{ProjectID: targetProject, BucketID: doneBucket, Done: false},
-		}
+		}}
 		require.NoError(t, bt.Update(s, u))
 		require.NoError(t, s.Commit())
 
@@ -783,6 +783,22 @@ func TestBulkTask_MoveIntoBucket(t *testing.T) {
 		db.AssertExists(t, "task_buckets", map[string]interface{}{"task_id": 19, "project_view_id": targetView, "bucket_id": defaultBucket}, false)
 	})
 
+	t.Run("the v1 bulk model ignores bucket_id on a move", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		bucket := addBucket(t, s, targetView, 0)
+		bt := &BulkTask{
+			TaskIDs: []int64{19},
+			Fields:  []string{"project_id", "bucket_id"},
+			Values:  &Task{ProjectID: targetProject, BucketID: bucket.ID},
+		}
+		require.NoError(t, bt.Update(s, u))
+		require.NoError(t, s.Commit())
+		assert.Equal(t, defaultBucket, bucketOf(t, s, 19, targetView))
+	})
+
 	t.Run("bucket_id 0 uses the default rule", func(t *testing.T) {
 		db.LoadAndAssertFixtures(t)
 		s := db.NewSession()
@@ -799,11 +815,11 @@ func TestBulkTask_MoveIntoBucket(t *testing.T) {
 		s := db.NewSession()
 		defer s.Close()
 
-		bt := &BulkTask{
+		bt := &BulkTaskUpdate{BulkTask: BulkTask{
 			TaskIDs: []int64{19},
 			Fields:  []string{"title", "bucket_id"},
 			Values:  &Task{Title: "retitled", ProjectID: targetProject, BucketID: 99999},
-		}
+		}}
 		require.NoError(t, bt.Update(s, u))
 		require.NoError(t, s.Commit())
 		db.AssertExists(t, "tasks", map[string]interface{}{"id": 19, "title": "retitled", "project_id": 10}, false)
@@ -832,11 +848,11 @@ func TestBulkTask_MoveIntoBucket(t *testing.T) {
 		defer s.Close()
 
 		bucket := addBucket(t, s, targetView, 0)
-		bt := &BulkTask{
+		bt := &BulkTaskUpdate{BulkTask: BulkTask{
 			TaskIDs: []int64{27},
 			Fields:  []string{"bucket_id"},
 			Values:  &Task{BucketID: bucket.ID},
-		}
+		}}
 		require.NoError(t, bt.Update(s, u))
 		require.NoError(t, s.Commit())
 

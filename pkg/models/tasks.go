@@ -1466,7 +1466,7 @@ func (t *Task) Update(s *xorm.Session, a web.Auth) (err error) {
 }
 
 func (t *Task) updateSingleTask(s *xorm.Session, a web.Auth, fields []string) error {
-	tasks, err := updateTasks(s, a, t, []int64{t.ID}, fields, nil)
+	tasks, err := updateTasks(s, a, t, []int64{t.ID}, fields, nil, false)
 	if err != nil {
 		return err
 	}
@@ -1925,8 +1925,8 @@ func positionAtEndOfBucket(s *xorm.Session, t *Task, view *ProjectView, bucketID
 }
 
 // resolveLandingBucket validates the bucket named for tasks changing project, once for the whole request, and checks its limit before anything is written.
-func resolveLandingBucket(s *xorm.Session, a web.Auth, values *Task, fields []string, ids []int64, existing map[int64]Task) (*Bucket, error) {
-	if values.BucketID == 0 || values.ProjectID == 0 || !slices.Contains(fields, "bucket_id") || !slices.Contains(fields, "project_id") {
+func resolveLandingBucket(s *xorm.Session, a web.Auth, values *Task, fields []string, ids []int64, existing map[int64]Task, chooseBucket bool) (*Bucket, error) {
+	if !chooseBucket || values.BucketID == 0 || values.ProjectID == 0 || !slices.Contains(fields, "bucket_id") || !slices.Contains(fields, "project_id") {
 		return nil, nil
 	}
 
@@ -1970,7 +1970,7 @@ func resolveLandingBucket(s *xorm.Session, a web.Auth, values *Task, fields []st
 
 // updateTasks updates multiple tasks with the same payload.
 // If fields is nil, it updates the default set of columns.
-func updateTasks(s *xorm.Session, a web.Auth, t *Task, ids []int64, fields []string, labelChanges *BulkTaskLabelChanges) (tasks []*Task, err error) {
+func updateTasks(s *xorm.Session, a web.Auth, t *Task, ids []int64, fields []string, labelChanges *BulkTaskLabelChanges, chooseBucket bool) (tasks []*Task, err error) {
 	seen := make(map[int64]struct{}, len(ids))
 	uniqueIDs := make([]int64, 0, len(ids))
 	for _, id := range ids {
@@ -1987,7 +1987,7 @@ func updateTasks(s *xorm.Session, a web.Auth, t *Task, ids []int64, fields []str
 		return nil, err
 	}
 
-	landing, err := resolveLandingBucket(s, a, t, fields, ids, existing)
+	landing, err := resolveLandingBucket(s, a, t, fields, ids, existing, chooseBucket)
 	if err != nil {
 		return nil, err
 	}
