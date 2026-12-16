@@ -29,16 +29,19 @@ func (r *TaskReference) CanRead(s *xorm.Session, a web.Auth) (bool, int, error) 
 
 // CanUpdate checks if the user can upsert a reference on the task
 func (r *TaskReference) CanUpdate(s *xorm.Session, a web.Auth) (bool, error) {
-	// Upserting is how references get created, which link shares may not do.
-	if _, isLinkShare := a.(*LinkSharing); isLinkShare {
-		return false, nil
-	}
-	t := &Task{ID: r.TaskID}
-	return t.CanWrite(s, a)
+	return r.canWrite(s, a)
 }
 
 // CanDelete checks if the user can delete a reference of the task
 func (r *TaskReference) CanDelete(s *xorm.Session, a web.Auth) (bool, error) {
+	return r.canWrite(s, a)
+}
+
+func (r *TaskReference) canWrite(s *xorm.Session, a web.Auth) (bool, error) {
+	// Link shares may only read references.
+	if _, isLinkShare := a.(*LinkSharing); isLinkShare {
+		return false, nil
+	}
 	t := &Task{ID: r.TaskID}
 	return t.CanWrite(s, a)
 }

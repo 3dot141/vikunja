@@ -379,7 +379,7 @@ func TestTaskReference_Permissions(t *testing.T) {
 		{name: "read-only team access", auth: &user.User{ID: 1}, taskID: 15, canRead: true},
 		{name: "writable team access", auth: &user.User{ID: 1}, taskID: 16, canRead: true, canUpdate: true, canDelete: true},
 		{name: "read-only link share", auth: readShare, taskID: 1, canRead: true},
-		{name: "writable link share", auth: writeShare, taskID: 1, canRead: true, canDelete: true},
+		{name: "writable link share", auth: writeShare, taskID: 1, canRead: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			db.LoadAndAssertFixtures(t)
