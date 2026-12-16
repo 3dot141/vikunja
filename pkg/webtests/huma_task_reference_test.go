@@ -18,6 +18,7 @@ package webtests
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -26,6 +27,7 @@ import (
 	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/models"
 	"code.vikunja.io/api/pkg/modules/auth"
+	"code.vikunja.io/api/pkg/user"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -221,6 +223,15 @@ func TestHumaTaskReference(t *testing.T) {
 		t.Run("Read-only link share", func(t *testing.T) {
 			rec := humaRequest(t, e, http.MethodDelete, "/api/v2/tasks/1/references/2", "", linkShareToken(t, 1, "test", 1, models.PermissionRead), "")
 			assert.Equal(t, http.StatusForbidden, rec.Code)
+		})
+		t.Run("Writable link share", func(t *testing.T) {
+			rec := humaRequest(t, e, http.MethodPut, "/api/v2/tasks/13/references", `{"url":"https://example.com/shared","title":"x"}`, humaTokenFor(t, &user.User{ID: 3}), "")
+			require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+			ref := decodeTaskReference(t, rec)
+
+			rec = humaRequest(t, e, http.MethodDelete, fmt.Sprintf("/api/v2/tasks/13/references/%d", ref.ID), "", linkShareToken(t, 2, "test2", 2, models.PermissionWrite), "")
+			assert.Equal(t, http.StatusForbidden, rec.Code)
+			db.AssertExists(t, "task_references", map[string]interface{}{"id": ref.ID}, false)
 		})
 		t.Run("Reference of another task", func(t *testing.T) {
 			rec := humaRequest(t, e, http.MethodDelete, "/api/v2/tasks/1/references/3", "", owner, "")
