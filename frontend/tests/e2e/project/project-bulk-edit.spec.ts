@@ -701,7 +701,11 @@ test.describe('Bulk edit across pages', () => {
 		return bar
 	}
 
-	test('List: select all matching marks tasks beyond the page and leaves the rest alone', async ({authenticatedPage: page, apiContext, userToken}) => {
+	test('List: select all matching marks tasks beyond the page and leaves the rest alone', async ({
+		authenticatedPage: page,
+		apiContext,
+		userToken,
+	}) => {
 		const {invoices} = await seedInvoicesAndMemos(apiContext)
 		const bar = await selectEveryInvoice(page, invoices)
 
