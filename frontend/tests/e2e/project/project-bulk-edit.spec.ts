@@ -494,11 +494,20 @@ test.describe('Bulk edit', () => {
 			[bucket.id, (bucket.tasks ?? []).map(task => task.id).sort()]))
 	}
 
-	test('Table: moving into a chosen bucket stores the bucket', async ({authenticatedPage: page, apiContext, userToken}) => {
+	test('Table: moving into a chosen bucket stores the bucket', async ({
+		authenticatedPage: page,
+		apiContext,
+		userToken,
+	}) => {
 		await seedMoveTargets()
 		const {bar, popup} = await openMovePicker(page, 'Board')
 
 		const select = popup.getByLabel('Bucket')
+		await popup.getByRole('button', {name: 'Choose another project'}).click()
+		const search = popup.getByRole('combobox', {name: /project/i})
+		await expect(search).toBeFocused()
+		await search.pressSequentially('Board')
+		await popup.getByRole('option', {name: /Board/}).click()
 		await expect(select).toBeFocused()
 		await expect(select).toHaveValue('')
 		await expect(select.locator('optgroup')).toHaveCount(2)
@@ -513,11 +522,14 @@ test.describe('Bulk edit', () => {
 
 		expect((await fetchTask(apiContext, userToken, 1)).project_id).toBe(2)
 		expect(await bucketTaskIds(apiContext, userToken, 2, 5)).toMatchObject({1: [], 2: [1, 2]})
-		// The other kanban view of the target takes its default bucket.
 		expect(await bucketTaskIds(apiContext, userToken, 2, 6)).toMatchObject({3: [1, 2]})
 	})
 
-	test('Table: a rejected bucket move keeps the picker open', async ({authenticatedPage: page, apiContext, userToken}) => {
+	test('Table: a rejected bucket move keeps the picker open', async ({
+		authenticatedPage: page,
+		apiContext,
+		userToken,
+	}) => {
 		await seedMoveTargets()
 		const {popup} = await openMovePicker(page, 'Board')
 		await page.route('**/api/v2/tasks/bulk', route => route.fulfill({
@@ -537,7 +549,11 @@ test.describe('Bulk edit', () => {
 		expect(await bucketTaskIds(apiContext, userToken, 2, 5)).toMatchObject({2: [1, 2]})
 	})
 
-	test('Table: leaving Default bucket selected stores the default bucket', async ({authenticatedPage: page, apiContext, userToken}) => {
+	test('Table: leaving Default bucket selected stores the default bucket', async ({
+		authenticatedPage: page,
+		apiContext,
+		userToken,
+	}) => {
 		await seedMoveTargets()
 		const {popup} = await openMovePicker(page, 'Board')
 
@@ -549,7 +565,11 @@ test.describe('Bulk edit', () => {
 		expect(await bucketTaskIds(apiContext, userToken, 2, 6)).toMatchObject({3: [1, 2]})
 	})
 
-	test('Table: a target without manual buckets moves at once', async ({authenticatedPage: page, apiContext, userToken}) => {
+	test('Table: a target without manual buckets moves at once', async ({
+		authenticatedPage: page,
+		apiContext,
+		userToken,
+	}) => {
 		await seedMoveTargets()
 		const bulk = waitForBulk(page)
 		const {bar, popup} = await openMovePicker(page, 'Plain')
