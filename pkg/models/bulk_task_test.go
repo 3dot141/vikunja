@@ -672,6 +672,22 @@ func TestBulkTask_MoveIntoBucket(t *testing.T) {
 		assert.False(t, bt.Tasks[0].Done)
 	})
 
+	t.Run("a repeating task chosen into the done bucket of a view without default bucket lands in the first bucket", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		markTask(t, s, 19, &Task{RepeatAfter: 3600}, "repeat_after")
+		_, err := s.ID(targetView).Cols("default_bucket_id").Update(&ProjectView{})
+		require.NoError(t, err)
+
+		_, err = move(s, []int64{19}, doneBucket)
+		require.NoError(t, err)
+		require.NoError(t, s.Commit())
+
+		assert.Equal(t, int64(1), bucketOf(t, s, 19, targetView))
+	})
+
 	t.Run("limit overrun fails up front and changes nothing", func(t *testing.T) {
 		db.LoadAndAssertFixtures(t)
 		s := db.NewSession()
