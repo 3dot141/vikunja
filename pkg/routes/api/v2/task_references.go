@@ -56,7 +56,7 @@ func RegisterTaskReferenceRoutes(api huma.API) {
 			"The normalized url identifies the reference within the task: if the task already has a reference with that url it is replaced, otherwise one is created. " +
 			"Fields left out of the body are cleared; created_by and created are kept. " +
 			"Repeating a request is safe: an upsert that changes nothing writes nothing and fires no event. " +
-			"Vikunja never fetches the url. Requires write access to the task; link shares with write access may push too. " +
+			"Vikunja never fetches the url. Requires write access to the task; link shares cannot push references. " +
 			"An API token needs the tasks_references update permission.",
 		Method:   http.MethodPut,
 		Path:     "/tasks/{task}/references",

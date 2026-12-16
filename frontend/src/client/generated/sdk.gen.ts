@@ -3248,7 +3248,7 @@ export const taskReferencesList = <ThrowOnError extends boolean = true>(options:
 /**
  * Create or update a reference of a task
  *
- * The only write path for references, meant for integrations that push state from another system. The normalized url identifies the reference within the task: if the task already has a reference with that url it is replaced, otherwise one is created. Fields left out of the body are cleared; created_by and created are kept. Repeating a request is safe: an upsert that changes nothing writes nothing and fires no event. Vikunja never fetches the url. Requires write access to the task; link shares with write access may push too. An API token needs the tasks_references update permission.
+ * The only write path for references, meant for integrations that push state from another system. The normalized url identifies the reference within the task: if the task already has a reference with that url it is replaced, otherwise one is created. Fields left out of the body are cleared; created_by and created are kept. Repeating a request is safe: an upsert that changes nothing writes nothing and fires no event. Vikunja never fetches the url. Requires write access to the task; link shares cannot push references. An API token needs the tasks_references update permission.
  */
 export const taskReferencesUpsert = <ThrowOnError extends boolean = true>(options: Options<TaskReferencesUpsertData, ThrowOnError>): RequestResult<TaskReferencesUpsertResponses, TaskReferencesUpsertErrors, ThrowOnError> => (options.client ?? client).put<TaskReferencesUpsertResponses, TaskReferencesUpsertErrors, ThrowOnError>({
     security: [{
