@@ -1188,6 +1188,67 @@
             ]
         },
         {
+            "key": "apns",
+            "comment": "Native Apple APNs push delivery. Disabled unless `apns.enabled` is true or all of `apns.team_id`, `apns.key_id` and `apns.private_key_path` are configured. Schedule-based and summary pushes are polled by the web process.",
+            "children": [
+                {
+                    "key": "enabled",
+                    "default_value": "false",
+                    "comment": "Whether APNs push delivery is enabled. When unset, APNs is automatically enabled if `apns.team_id`, `apns.key_id` and `apns.private_key_path` are all set. Set to `false` to explicitly disable it even when credentials are present."
+                },
+                {
+                    "key": "team_id",
+                    "default_value": "",
+                    "comment": "Apple Developer Team ID used as the JWT issuer for APNs provider tokens."
+                },
+                {
+                    "key": "key_id",
+                    "default_value": "",
+                    "comment": "APNs authentication key ID used as the JWT key ID (kid)."
+                },
+                {
+                    "key": "private_key_path",
+                    "default_value": "",
+                    "comment": "Path to the APNs `.p8` PKCS#8 ECDSA P-256 private key."
+                },
+                {
+                    "key": "bundle_id",
+                    "default_value": "com.yes365.atask",
+                    "comment": "Default APNs topic (`apns-topic`) used when a registered device has no bundle ID."
+                },
+                {
+                    "key": "poll_interval",
+                    "default_value": "30s",
+                    "comment": "How often the APNs scheduler polls for due task reminders and summaries."
+                },
+                {
+                    "key": "trigger_lookback",
+                    "default_value": "2m",
+                    "comment": "How far back the scheduler looks for due reminders and summaries."
+                },
+                {
+                    "key": "trigger_grace",
+                    "default_value": "15s",
+                    "comment": "How far ahead the scheduler considers a reminder or summary due."
+                },
+                {
+                    "key": "default_timezone",
+                    "default_value": "Asia/Shanghai",
+                    "comment": "Fallback IANA timezone for registered devices whose timezone is unset or invalid."
+                },
+                {
+                    "key": "sandbox_host",
+                    "default_value": "https://api.sandbox.push.apple.com",
+                    "comment": "APNs sandbox host for development device tokens."
+                },
+                {
+                    "key": "production_host",
+                    "default_value": "https://api.push.apple.com",
+                    "comment": "APNs production host for production device tokens."
+                }
+            ]
+        },
+        {
             "key": "license",
             "children": [
                 {

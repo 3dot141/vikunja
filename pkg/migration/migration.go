@@ -20,6 +20,7 @@ import (
 	"os"
 	"sort"
 
+	"code.vikunja.io/api/pkg/apns"
 	"code.vikunja.io/api/pkg/config"
 	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/files"
@@ -266,6 +267,7 @@ func renameColumn(x *xorm.Engine, tableName, oldColumn, newColumn string) error 
 func schemaBeans() []interface{} {
 	schemeBeans := []interface{}{}
 	schemeBeans = append(schemeBeans, models.GetTables()...)
+	schemeBeans = append(schemeBeans, apns.GetTables()...)
 	schemeBeans = append(schemeBeans, files.GetTables()...)
 	schemeBeans = append(schemeBeans, license.GetTables()...) // See the package comment in pkg/license/license.go before removing.
 	schemeBeans = append(schemeBeans, migration.GetTables()...)

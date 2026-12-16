@@ -29,6 +29,7 @@ import (
 	"strings"
 	"time"
 
+	"code.vikunja.io/api/pkg/apns"
 	"code.vikunja.io/api/pkg/config"
 	"code.vikunja.io/api/pkg/cron"
 	"code.vikunja.io/api/pkg/initialize"
@@ -148,6 +149,7 @@ var webCmd = &cobra.Command{
 		// Start the webserver
 		e := routes.NewEcho()
 		routes.RegisterRoutes(e)
+		stopAPNs := apns.StartScheduler(context.Background())
 
 		// Create HTTP server with Echo as handler
 		server := &http.Server{
@@ -192,6 +194,7 @@ var webCmd = &cobra.Command{
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 		log.Infof("Shutting down...")
+		stopAPNs()
 		if err := server.Shutdown(ctx); err != nil {
 			log.Fatalf("Server shutdown failed: %v", err)
 		}

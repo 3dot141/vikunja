@@ -59,6 +59,7 @@ import (
 	"strings"
 	"time"
 
+	"code.vikunja.io/api/pkg/apns"
 	"code.vikunja.io/api/pkg/config"
 	"code.vikunja.io/api/pkg/license"
 	"code.vikunja.io/api/pkg/log"
@@ -598,6 +599,7 @@ func registerAPIRoutes(a *echo.Group, noAuthRateLimit, refreshRateLimit echo.Mid
 
 	// User stuff
 	u := a.Group("/user")
+	apns.RegisterRoutes(u)
 
 	u.GET("", apiv1.UserShow)
 	u.POST("/password", apiv1.UserChangePassword)

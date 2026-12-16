@@ -36,7 +36,6 @@ import (
 	"github.com/labstack/echo/v5"
 	"github.com/labstack/echo/v5/middleware"
 	"github.com/lib/pq"
-	"github.com/mattn/go-sqlite3"
 )
 
 // DefaultFingerprint tells Sentry to keep its own grouping for this event.
@@ -137,9 +136,8 @@ func fingerprintParts(err error) []string {
 		return []string{"mysql", strconv.FormatUint(uint64(myErr.Number), 10), Normalize(myErr.Message)}
 	}
 
-	var liteErr sqlite3.Error
-	if errors.As(err, &liteErr) {
-		return []string{"sqlite", strconv.Itoa(int(liteErr.Code)), strconv.Itoa(int(liteErr.ExtendedCode)), Normalize(liteErr.Error())}
+	if parts := sqliteFingerprint(err); len(parts) > 0 {
+		return parts
 	}
 
 	var echoErr *echo.HTTPError
