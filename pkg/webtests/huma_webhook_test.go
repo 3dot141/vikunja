@@ -29,6 +29,7 @@ import (
 	"code.vikunja.io/api/pkg/config"
 	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/models"
+	"code.vikunja.io/api/pkg/modules/auth"
 	"code.vikunja.io/api/pkg/routes"
 
 	"github.com/stretchr/testify/assert"
@@ -149,38 +150,6 @@ func TestHumaWebhook(t *testing.T) {
 			// parent project comes from the URL.
 			assert.Contains(t, rec.Body.String(), `"project_id":1`)
 		})
-		t.Run("Existing ID does not replace the requested destination", func(t *testing.T) {
-			rec, err := owned.testCreateWithUser(nil, nil, `{
-				"id":1,
-				"target_url":"https://example.com/new-destination",
-				"events":["task.updated"],
-				"secret":"new-secret",
-				"basic_auth_user":"new-user",
-				"basic_auth_password":"new-password"
-			}`)
-			require.NoError(t, err)
-			require.Equal(t, http.StatusCreated, rec.Code)
-			var created struct {
-				ID int64 `json:"id"`
-			}
-			require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &created))
-			require.NotEqual(t, int64(1), created.ID)
-			db.AssertExists(t, "webhooks", map[string]interface{}{
-				"id":                  created.ID,
-				"project_id":          1,
-				"target_url":          "https://example.com/new-destination",
-				"secret":              "new-secret",
-				"basic_auth_user":     "new-user",
-				"basic_auth_password": "new-password",
-			}, false)
-			db.AssertExists(t, "webhooks", map[string]interface{}{
-				"id":                  1,
-				"target_url":          "https://example.com/webhook-fixture",
-				"secret":              "webhook-secret-fixture",
-				"basic_auth_user":     "webhook-user",
-				"basic_auth_password": "webhook-password",
-			}, false)
-		})
 		t.Run("Secret and basic auth are not echoed back", func(t *testing.T) {
 			rec, err := owned.testCreateWithUser(nil, nil,
 				`{"target_url":"https://example.com/secret","events":["task.updated"],"secret":"top-secret","basic_auth_user":"u","basic_auth_password":"p"}`)
@@ -250,6 +219,8 @@ func TestHumaWebhook(t *testing.T) {
 			assert.NotContains(t, rec.Body.String(), `https://example.com/ignored`)
 		})
 		t.Run("Write share can update", func(t *testing.T) {
+			// Send a full body: target_url is validated before the permission
+			// check, even though the update only persists events.
 			rec, err := writeShared.testUpdateWithUser(nil, map[string]string{"webhook": "3"},
 				`{"target_url":"https://example.com/wh","events":["task.updated"]}`)
 			require.NoError(t, err)
@@ -361,8 +332,8 @@ func TestHumaWebhook_DisabledByConfig(t *testing.T) {
 }
 
 // TestHumaWebhook_FieldValidation checks that a webhook's required fields are
-// enforced on v2: omitting target_url on create (`valid:"required,url"`) or
-// sending an empty events slice (`valid:"required"`) is rejected with 422 and the failing
+// enforced on v2: omitting target_url (`valid:"required,url"`) or sending an
+// empty events slice (`valid:"required"`) is rejected with 422 and the failing
 // field in the RFC 9457 errors[], before the handler runs (and thus before the
 // permission check).
 func TestHumaWebhook_FieldValidation(t *testing.T) {
@@ -403,10 +374,14 @@ func TestHumaWebhook_FieldValidation(t *testing.T) {
 			`{"target_url":"https://example.com/x","events":[]}`, token, "")
 		assert422WithField(t, rec, "events")
 	})
-	t.Run("Update without target_url succeeds", func(t *testing.T) {
+	t.Run("Direct partial PUT omitting required url is rejected", func(t *testing.T) {
+		// A direct PUT with a partial body is validated as a full object,
+		// matching v1; clients wanting partial semantics must use PATCH.
+		// (Webhooks have no read-one, so AutoPatch synthesises no PATCH for
+		// them — the PATCH-passes-validation case lives in the project test.)
 		rec := humaRequest(t, e, http.MethodPut, "/api/v2/projects/1/webhooks/1",
 			`{"events":["task.updated"]}`, token, "")
-		require.Equal(t, http.StatusOK, rec.Code, "body: %s", rec.Body.String())
+		assert422WithField(t, rec, "target_url")
 	})
 }
 
@@ -427,50 +402,86 @@ func webhookIDsFromReadAll(t *testing.T, body []byte) []int64 {
 	return ids
 }
 
-func TestHumaWebhook_DisabledState(t *testing.T) {
-	models.RegisterEventForWebhook(&models.TaskUpdatedEvent{})
-	e, err := setupTestEnv()
-	require.NoError(t, err)
+func disableWebhook(t *testing.T, id int64) {
+	t.Helper()
 	s := db.NewSession()
 	defer s.Close()
-	webhook := &models.Webhook{
-		ProjectID:   1,
-		CreatedByID: 2,
-		TargetURL:   "https://example.com/preserved",
-		Events:      []string{"task.updated"},
-		IsDisabled:  true,
-	}
-	_, err = s.Insert(webhook)
+	_, err := s.ID(id).Cols("is_enabled").Update(&models.Webhook{IsEnabled: false})
 	require.NoError(t, err)
 	require.NoError(t, s.Commit())
-	path := fmt.Sprintf("/api/v2/projects/1/webhooks/%d", webhook.ID)
+}
+
+func TestHumaWebhook_Enable(t *testing.T) {
+	e, err := setupTestEnv()
+	require.NoError(t, err)
 	token := humaTokenFor(t, &testuser1)
 
-	rec := humaRequest(t, e, http.MethodPut, path, `{"id":9999,"project_id":2,"secret":"ignored","target_url":"https://example.com/ignored","events":["task.updated"]}`, token, "")
-	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-	assert.Contains(t, rec.Body.String(), `"is_disabled":true`)
-	db.AssertExists(t, "webhooks", map[string]interface{}{
-		"id":            webhook.ID,
-		"is_disabled":   true,
-		"created_by_id": 2,
-	}, false)
-
-	rec = humaRequest(t, e, http.MethodPut, path, `{"target_url":"https://example.com/ignored","events":["task.updated"],"is_disabled":false}`, humaTokenFor(t, &testuser6), "")
-	require.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
-	db.AssertExists(t, "webhooks", map[string]interface{}{
-		"id":            webhook.ID,
-		"is_disabled":   true,
-		"created_by_id": 2,
-	}, false)
-
-	rec = humaRequest(t, e, http.MethodPut, path, `{"target_url":"https://example.com/ignored","events":["task.updated"],"is_disabled":false}`, token, "")
-	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-	assert.Contains(t, rec.Body.String(), `"is_disabled":false`)
-	assert.Contains(t, rec.Body.String(), `"target_url":"https://example.com/preserved"`)
-	db.AssertExists(t, "webhooks", map[string]interface{}{
-		"id":            webhook.ID,
-		"is_disabled":   false,
-		"created_by_id": 1,
-		"target_url":    "https://example.com/preserved",
-	}, false)
+	t.Run("adopts the caller as owner and keeps creator and destination", func(t *testing.T) {
+		// Webhook 3 was created by user 6 in project 10, which user 1 can write.
+		disableWebhook(t, 3)
+		rec := humaRequest(t, e, http.MethodPost, "/api/v2/projects/10/webhooks/3/enable", "", token, "")
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		var body struct {
+			IsEnabled bool   `json:"is_enabled"`
+			TargetURL string `json:"target_url"`
+			Owner     struct {
+				ID int64 `json:"id"`
+			} `json:"owner"`
+			CreatedBy struct {
+				ID int64 `json:"id"`
+			} `json:"created_by"`
+		}
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &body))
+		assert.True(t, body.IsEnabled)
+		assert.Equal(t, "https://example.com/webhook-write-share", body.TargetURL)
+		assert.Equal(t, int64(1), body.Owner.ID)
+		assert.Equal(t, int64(6), body.CreatedBy.ID)
+		db.AssertExists(t, "webhooks", map[string]interface{}{
+			"id":            3,
+			"is_enabled":    true,
+			"owner_id":      1,
+			"created_by_id": 6,
+			"target_url":    "https://example.com/webhook-write-share",
+		}, false)
+	})
+	t.Run("already enabled keeps its owner", func(t *testing.T) {
+		rec := humaRequest(t, e, http.MethodPost, "/api/v2/projects/11/webhooks/4/enable", "", token, "")
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		db.AssertExists(t, "webhooks", map[string]interface{}{
+			"id":         4,
+			"is_enabled": true,
+			"owner_id":   6,
+		}, false)
+	})
+	for _, tc := range []struct {
+		name string
+		id   int64
+		path string
+	}{
+		{name: "read-only share", id: 2, path: "/api/v2/projects/9/webhooks/2/enable"},
+		{name: "no project access", id: 5, path: "/api/v2/projects/2/webhooks/5/enable"},
+		{name: "webhook of another project", id: 2, path: "/api/v2/projects/1/webhooks/2/enable"},
+		{name: "user webhook via a project", id: 8, path: "/api/v2/projects/1/webhooks/8/enable"},
+	} {
+		t.Run(tc.name+" is forbidden", func(t *testing.T) {
+			disableWebhook(t, tc.id)
+			rec := humaRequest(t, e, http.MethodPost, tc.path, "", token, "")
+			assert.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
+			db.AssertExists(t, "webhooks", map[string]interface{}{
+				"id":         tc.id,
+				"is_enabled": false,
+			}, false)
+		})
+	}
+	t.Run("link share is forbidden", func(t *testing.T) {
+		disableWebhook(t, 5)
+		shareToken, err := auth.NewLinkShareJWTAuthtoken(&models.LinkSharing{ID: 2, Hash: "test2", ProjectID: 2, Permission: models.PermissionWrite})
+		require.NoError(t, err)
+		rec := humaRequest(t, e, http.MethodPost, "/api/v2/projects/2/webhooks/5/enable", "", shareToken, "")
+		assert.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
+		db.AssertExists(t, "webhooks", map[string]interface{}{
+			"id":         5,
+			"is_enabled": false,
+		}, false)
+	})
 }

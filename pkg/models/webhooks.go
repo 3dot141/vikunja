@@ -55,10 +55,9 @@ type Webhook struct {
 	// The target URL where the POST request with the webhook payload will be made
 	TargetURL string `xorm:"not null" valid:"required,url" json:"target_url" doc:"The target URL where the POST request with the webhook payload will be made."`
 	// The webhook events which should fire this webhook target
-	Events      []string `xorm:"JSON not null" valid:"required" json:"events" doc:"The webhook events which should fire this webhook target. Get the available events from /api/v1/webhooks/events."`
-	IsDisabled  bool     `xorm:"not null default false" json:"is_disabled" readOnly:"true" doc:"Disabled webhooks do not deliver events. Re-enable explicitly through the update endpoint."`
-	SetDisabled *bool    `xorm:"-" json:"-"`
-
+	Events []string `xorm:"JSON not null" valid:"required" json:"events" doc:"The webhook events which should fire this webhook target. Get the available events from /api/v1/webhooks/events."`
+	// Disabled webhooks do not deliver events.
+	IsEnabled bool `xorm:"not null default true" json:"is_enabled" readOnly:"true" doc:"Disabled webhooks do not deliver events. Only the server disables a webhook; enable it again with the enable action."`
 	// The project ID of the project this webhook target belongs to
 	ProjectID int64 `xorm:"bigint null index" json:"project_id" param:"project" readOnly:"true" doc:"The id of the project this webhook target belongs to."`
 	// The user ID if this is a user-level webhook (mutually exclusive with ProjectID)
@@ -69,9 +68,12 @@ type Webhook struct {
 	BasicAuthUser     string `xorm:"null" json:"basic_auth_user" writeOnly:"true" doc:"If provided together with basic_auth_password, webhook requests will be sent with a Basic Auth header. Write-only: never returned in responses."`
 	BasicAuthPassword string `xorm:"null" json:"basic_auth_password" writeOnly:"true" doc:"The password for the Basic Auth header. Write-only: never returned in responses."`
 
-	// The user whose access controls delivery.
-	CreatedBy   *user.User `xorm:"-" json:"created_by" valid:"-" readOnly:"true" doc:"The user whose access controls delivery. Changes when the webhook is re-enabled by another user."`
+	// The user who initially created the webhook target.
+	CreatedBy   *user.User `xorm:"-" json:"created_by" valid:"-" readOnly:"true" doc:"The user who initially created the webhook target."`
 	CreatedByID int64      `xorm:"bigint not null" json:"-"`
+	// The user whose access controls delivery.
+	Owner   *user.User `xorm:"-" json:"owner" valid:"-" readOnly:"true" doc:"The user whose access controls delivery. Changes when the webhook is transferred or enabled by another user."`
+	OwnerID int64      `xorm:"bigint not null default 0 index" json:"-"`
 
 	// A timestamp when this webhook target was created. You cannot change this value.
 	Created time.Time `xorm:"created not null" json:"created" readOnly:"true" doc:"A timestamp when this webhook target was created. You cannot change this value."`
@@ -205,7 +207,8 @@ func (w *Webhook) Create(s *xorm.Session, a web.Auth) (err error) {
 	}
 
 	w.CreatedByID = a.GetID()
-	w.IsDisabled = false
+	w.OwnerID = w.CreatedByID
+	w.IsEnabled = true
 	w.ID = 0
 	_, err = s.Insert(w)
 	if err != nil {
@@ -216,6 +219,7 @@ func (w *Webhook) Create(s *xorm.Session, a web.Auth) (err error) {
 	if err != nil {
 		return err
 	}
+	w.Owner = w.CreatedBy
 
 	w.maskCredentials()
 	return
@@ -274,24 +278,32 @@ func (w *Webhook) ReadAll(s *xorm.Session, a web.Auth, _ string, page int, perPa
 		return
 	}
 
+	if err := addWebhookUsers(s, ws); err != nil {
+		return nil, 0, 0, err
+	}
+	for _, webhook := range ws {
+		webhook.maskCredentials()
+	}
+
+	return ws, len(ws), total, err
+}
+
+func addWebhookUsers(s *xorm.Session, ws []*Webhook) error {
 	userIDs := []int64{}
 	for _, webhook := range ws {
-		userIDs = append(userIDs, webhook.CreatedByID)
+		userIDs = append(userIDs, webhook.CreatedByID, webhook.OwnerID)
 	}
 
 	users, err := user.GetUsersByIDs(s, userIDs)
 	if err != nil {
-		return nil, 0, 0, err
+		return err
 	}
 
 	for _, webhook := range ws {
-		webhook.maskCredentials()
-		if createdBy, has := users[webhook.CreatedByID]; has {
-			webhook.CreatedBy = createdBy
-		}
+		webhook.CreatedBy = users[webhook.CreatedByID]
+		webhook.Owner = users[webhook.OwnerID]
 	}
-
-	return ws, len(ws), total, err
+	return nil
 }
 
 // Update updates a webhook target
@@ -307,29 +319,15 @@ func (w *Webhook) ReadAll(s *xorm.Session, a web.Auth, _ string, page int, perPa
 // @Failure 404 {object} web.HTTPError "The webhok target does not exist"
 // @Failure 500 {object} models.Message "Internal error"
 // @Router /projects/{id}/webhooks/{webhookID} [post]
-func (w *Webhook) Update(s *xorm.Session, a web.Auth) (err error) {
+func (w *Webhook) Update(s *xorm.Session, _ web.Auth) (err error) {
 	for _, event := range w.Events {
 		if _, has := availableWebhookEvents[event]; !has {
 			return InvalidFieldError([]string{"events"})
 		}
 	}
 
-	columns := []string{"events"}
-	if w.SetDisabled != nil {
-		if w.IsDisabled && !*w.SetDisabled {
-			w.CreatedByID = a.GetID()
-			w.CreatedBy, err = user.GetUserByID(s, a.GetID())
-			if err != nil {
-				return err
-			}
-			columns = append(columns, "created_by_id")
-		}
-		w.IsDisabled = *w.SetDisabled
-		columns = append(columns, "is_disabled")
-	}
-
 	_, err = s.Where("id = ?", w.ID).
-		Cols(columns...).
+		Cols("events").
 		Update(w)
 	if err != nil {
 		return err
@@ -337,6 +335,32 @@ func (w *Webhook) Update(s *xorm.Session, a web.Auth) (err error) {
 
 	w.maskCredentials()
 	return
+}
+
+// Enable lets a disabled webhook deliver again and makes the doer its owner.
+// Enabling an enabled webhook changes nothing.
+func (w *Webhook) Enable(s *xorm.Session, a web.Auth) error {
+	_, err := s.Where("id = ? AND is_enabled = ?", w.ID, false).
+		Cols("is_enabled", "owner_id").
+		Update(&Webhook{IsEnabled: true, OwnerID: a.GetID()})
+	if err != nil {
+		return err
+	}
+
+	stored := &Webhook{}
+	has, err := s.ID(w.ID).Get(stored)
+	if err != nil {
+		return err
+	}
+	if !has {
+		return fmt.Errorf("webhook %d does not exist", w.ID)
+	}
+	*w = *stored
+	if err := addWebhookUsers(s, []*Webhook{w}); err != nil {
+		return err
+	}
+	w.maskCredentials()
+	return nil
 }
 
 // Delete deletes a webhook target

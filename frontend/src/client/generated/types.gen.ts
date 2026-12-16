@@ -4175,7 +4175,7 @@ export type Webhook = {
      */
     readonly created?: string;
     /**
-     * The user whose access controls delivery. Changes when the webhook is re-enabled by another user.
+     * The user who initially created the webhook target.
      */
     readonly created_by?: User;
     /**
@@ -4187,9 +4187,13 @@ export type Webhook = {
      */
     readonly id?: number;
     /**
-     * Disabled webhooks do not deliver events. Re-enable explicitly through the update endpoint.
+     * Disabled webhooks do not deliver events. Only the server disables a webhook; enable it again with the enable action.
      */
-    readonly is_disabled?: boolean;
+    readonly is_enabled?: boolean;
+    /**
+     * The user whose access controls delivery. Changes when the webhook is transferred or enabled by another user.
+     */
+    readonly owner?: User;
     /**
      * The id of the project this webhook target belongs to.
      */
@@ -4206,26 +4210,6 @@ export type Webhook = {
      * The id of the user if this is a user-level webhook (mutually exclusive with project_id). Set from the route, not the body.
      */
     readonly user_id?: number;
-};
-
-export type WebhookUpdate = {
-    /**
-     * A URL to the JSON Schema for this object.
-     */
-    readonly $schema?: string;
-    /**
-     * The webhook events to subscribe to.
-     */
-    events?: Array<string> | null;
-    /**
-     * Omit to preserve the disabled state. Explicitly enabling a disabled webhook transfers it to the acting user.
-     */
-    is_disabled?: boolean;
-    /**
-     * Ignored. The target URL cannot be changed.
-     */
-    target_url?: string;
-    [key: string]: unknown;
 };
 
 export type ApiTokenWritable = {
@@ -6081,34 +6065,6 @@ export type WebhookWritable = {
      * The target URL where the POST request with the webhook payload will be made.
      */
     target_url?: string;
-};
-
-export type WebhookUpdateWritable = {
-    /**
-     * Ignored. The basic auth password cannot be changed.
-     */
-    basic_auth_password?: string;
-    /**
-     * Ignored. The basic auth user cannot be changed.
-     */
-    basic_auth_user?: string;
-    /**
-     * The webhook events to subscribe to.
-     */
-    events?: Array<string> | null;
-    /**
-     * Omit to preserve the disabled state. Explicitly enabling a disabled webhook transfers it to the acting user.
-     */
-    is_disabled?: boolean;
-    /**
-     * Ignored. The secret cannot be changed.
-     */
-    secret?: string;
-    /**
-     * Ignored. The target URL cannot be changed.
-     */
-    target_url?: string;
-    [key: string]: unknown;
 };
 
 export type AdminInviteLinksListData = {
@@ -9974,7 +9930,7 @@ export type WebhooksDeleteResponses = {
 export type WebhooksDeleteResponse = WebhooksDeleteResponses[keyof WebhooksDeleteResponses];
 
 export type WebhooksUpdateData = {
-    body: WebhookUpdateWritable;
+    body: WebhookWritable;
     path: {
         project: number;
         webhook: number;
@@ -10000,6 +9956,34 @@ export type WebhooksUpdateResponses = {
 };
 
 export type WebhooksUpdateResponse = WebhooksUpdateResponses[keyof WebhooksUpdateResponses];
+
+export type WebhooksEnableData = {
+    body?: never;
+    path: {
+        project: number;
+        webhook: number;
+    };
+    query?: never;
+    url: '/projects/{project}/webhooks/{webhook}/enable';
+};
+
+export type WebhooksEnableErrors = {
+    /**
+     * Error
+     */
+    default: VikunjaErrorModel;
+};
+
+export type WebhooksEnableError = WebhooksEnableErrors[keyof WebhooksEnableErrors];
+
+export type WebhooksEnableResponses = {
+    /**
+     * OK
+     */
+    200: Webhook;
+};
+
+export type WebhooksEnableResponse = WebhooksEnableResponses[keyof WebhooksEnableResponses];
 
 export type AuthRegisterData = {
     body: RegisterUserRequestWritable;
@@ -13340,7 +13324,7 @@ export type UserWebhooksDeleteResponses = {
 export type UserWebhooksDeleteResponse = UserWebhooksDeleteResponses[keyof UserWebhooksDeleteResponses];
 
 export type UserWebhooksUpdateData = {
-    body: WebhookUpdateWritable;
+    body: WebhookWritable;
     path: {
         webhook: number;
     };
@@ -13365,6 +13349,33 @@ export type UserWebhooksUpdateResponses = {
 };
 
 export type UserWebhooksUpdateResponse = UserWebhooksUpdateResponses[keyof UserWebhooksUpdateResponses];
+
+export type UserWebhooksEnableData = {
+    body?: never;
+    path: {
+        webhook: number;
+    };
+    query?: never;
+    url: '/user/settings/webhooks/{webhook}/enable';
+};
+
+export type UserWebhooksEnableErrors = {
+    /**
+     * Error
+     */
+    default: VikunjaErrorModel;
+};
+
+export type UserWebhooksEnableError = UserWebhooksEnableErrors[keyof UserWebhooksEnableErrors];
+
+export type UserWebhooksEnableResponses = {
+    /**
+     * OK
+     */
+    200: Webhook;
+};
+
+export type UserWebhooksEnableResponse = UserWebhooksEnableResponses[keyof UserWebhooksEnableResponses];
 
 export type UserTimezonesData = {
     body?: never;

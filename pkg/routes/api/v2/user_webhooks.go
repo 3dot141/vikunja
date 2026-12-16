@@ -80,12 +80,22 @@ func RegisterUserWebhookRoutes(api huma.API) {
 
 	Register(api, huma.Operation{
 		OperationID: "user-webhooks-update",
-		Summary:     "Update a user webhook",
-		Description: "Changes the subscribed events and optionally is_disabled. Omitting is_disabled preserves its state. The target URL and credentials remain unchanged. Only the owning user may update it.",
+		Summary:     "Update a user webhook's events",
+		Description: "Changes the events a user webhook subscribes to. Only the events list can be changed; target_url, secret and auth are immutable after creation. Only the owning user may update it.",
 		Method:      http.MethodPut,
 		Path:        "/user/settings/webhooks/{webhook}",
 		Tags:        tags,
 	}, userWebhooksUpdate)
+
+	Register(api, huma.Operation{
+		OperationID:   "user-webhooks-enable",
+		Summary:       "Enable a user webhook",
+		Description:   "Lets a disabled user webhook deliver events again. The destination and credentials stay unchanged. Enabling an enabled webhook changes nothing. Only the owning user may enable it.",
+		Method:        http.MethodPost,
+		Path:          "/user/settings/webhooks/{webhook}/enable",
+		DefaultStatus: http.StatusOK,
+		Tags:          tags,
+	}, userWebhooksEnable)
 
 	Register(api, huma.Operation{
 		OperationID: "user-webhooks-delete",
@@ -137,22 +147,29 @@ func userWebhooksCreate(ctx context.Context, in *struct {
 
 func userWebhooksUpdate(ctx context.Context, in *struct {
 	ID   int64 `path:"webhook"`
-	Body webhookUpdate
+	Body models.Webhook
 }) (*singleBody[models.Webhook], error) {
 	a, err := authFromCtx(ctx)
 	if err != nil {
 		return nil, err
 	}
-	webhook := &models.Webhook{
-		ID:          in.ID,
-		UserID:      a.GetID(),
-		Events:      in.Body.Events,
-		SetDisabled: in.Body.IsDisabled,
-	}
-	if err := handler.DoUpdate(ctx, webhook, a); err != nil {
+	in.Body.ID = in.ID
+	in.Body.UserID = a.GetID()
+	in.Body.ProjectID = 0
+	if err := handler.DoUpdate(ctx, &in.Body, a); err != nil {
 		return nil, translateDomainError(err)
 	}
-	return &singleBody[models.Webhook]{Body: webhook}, nil
+	return &singleBody[models.Webhook]{Body: &in.Body}, nil
+}
+
+func userWebhooksEnable(ctx context.Context, in *struct {
+	ID int64 `path:"webhook"`
+}) (*singleBody[models.Webhook], error) {
+	a, err := authFromCtx(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return enableWebhook(a, &models.Webhook{ID: in.ID, UserID: a.GetID()})
 }
 
 func userWebhooksDelete(ctx context.Context, in *struct {

@@ -24,25 +24,28 @@ import (
 )
 
 type webhookBefore20261104201606 struct {
-	ID        int64  `xorm:"bigint autoincr not null unique pk"`
-	ProjectID int64  `xorm:"bigint null index"`
-	UserID    int64  `xorm:"bigint null index"`
-	TargetURL string `xorm:"not null"`
+	ID          int64  `xorm:"bigint autoincr not null unique pk"`
+	ProjectID   int64  `xorm:"bigint null index"`
+	UserID      int64  `xorm:"bigint null index"`
+	TargetURL   string `xorm:"not null"`
+	CreatedByID int64  `xorm:"bigint not null"`
 }
 
 func (webhookBefore20261104201606) TableName() string { return "webhooks" }
 
 type webhookAfter20261104201606 struct {
-	ID         int64
-	ProjectID  int64
-	UserID     int64
-	TargetURL  string
-	IsDisabled bool
+	ID          int64
+	ProjectID   int64
+	UserID      int64
+	TargetURL   string
+	CreatedByID int64
+	IsEnabled   bool
+	OwnerID     int64
 }
 
 func (webhookAfter20261104201606) TableName() string { return "webhooks" }
 
-func TestWebhookDisabledMigration20261104201606(t *testing.T) {
+func TestWebhookEnabledOwnerMigration20261104201606(t *testing.T) {
 	x, err := db.CreateTestEngine()
 	require.NoError(t, err)
 	table := webhookBefore20261104201606{}
@@ -50,9 +53,10 @@ func TestWebhookDisabledMigration20261104201606(t *testing.T) {
 	t.Cleanup(func() { require.NoError(t, x.DropTables(table)) })
 	require.NoError(t, x.Sync2(table))
 	_, err = x.Insert(&webhookBefore20261104201606{
-		ID:        1,
-		ProjectID: 42,
-		TargetURL: "https://example.com/existing",
+		ID:          1,
+		ProjectID:   42,
+		TargetURL:   "https://example.com/existing",
+		CreatedByID: 7,
 	})
 	require.NoError(t, err)
 	before, err := x.DBMetas()
@@ -73,18 +77,23 @@ func TestWebhookDisabledMigration20261104201606(t *testing.T) {
 			if newTable.Name != "webhooks" {
 				continue
 			}
-			require.NotNil(t, newTable.GetColumn("is_disabled"))
+			require.NotNil(t, newTable.GetColumn("is_enabled"))
+			require.NotNil(t, newTable.GetColumn("owner_id"))
 			for _, column := range oldTable.ColumnsSeq() {
 				require.NotNil(t, newTable.GetColumn(column))
 			}
-			require.Equal(t, oldTable.Indexes, newTable.Indexes)
+			for name, index := range oldTable.Indexes {
+				require.Equal(t, index, newTable.Indexes[name])
+			}
 		}
 	}
 	stored := &webhookAfter20261104201606{}
 	found, err := x.ID(1).Get(stored)
 	require.NoError(t, err)
 	require.True(t, found)
-	require.False(t, stored.IsDisabled)
+	require.True(t, stored.IsEnabled)
+	require.Equal(t, int64(7), stored.OwnerID)
+	require.Equal(t, int64(7), stored.CreatedByID)
 	require.Equal(t, int64(42), stored.ProjectID)
 	require.Equal(t, "https://example.com/existing", stored.TargetURL)
 }

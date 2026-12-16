@@ -18,6 +18,7 @@ package webtests
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"testing"
 
@@ -189,25 +190,37 @@ func TestHumaUserWebhook_DisabledByConfig(t *testing.T) {
 	assert.Equal(t, http.StatusNotFound, rec.Code, "route must be absent when webhooks are disabled; body: %s", rec.Body.String())
 }
 
-func TestHumaUserWebhook_DisabledState(t *testing.T) {
-	models.RegisterUserDirectedEventForWebhook(&models.TaskReminderFiredEvent{})
+func TestHumaUserWebhook_Enable(t *testing.T) {
 	e, err := setupTestEnv()
 	require.NoError(t, err)
 	token := humaTokenFor(t, &testuser1)
-	path := "/api/v2/user/settings/webhooks/8"
-	rec := humaRequest(t, e, http.MethodPut, path, `{"target_url":"https://example.com/ignored","events":["task.reminder.fired"],"is_disabled":true}`, token, "")
-	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-	db.AssertExists(t, "webhooks", map[string]interface{}{
-		"id":          8,
-		"is_disabled": true,
-		"user_id":     1,
-	}, false)
-	rec = humaRequest(t, e, http.MethodPut, path, `{"target_url":"https://example.com/ignored","events":["task.reminder.fired"],"is_disabled":false}`, token, "")
-	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-	db.AssertExists(t, "webhooks", map[string]interface{}{
-		"id":            8,
-		"is_disabled":   false,
-		"user_id":       1,
-		"created_by_id": 1,
-	}, false)
+
+	t.Run("own webhook", func(t *testing.T) {
+		disableWebhook(t, 8)
+		rec := humaRequest(t, e, http.MethodPost, "/api/v2/user/settings/webhooks/8/enable", "", token, "")
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		assert.Contains(t, rec.Body.String(), `"is_enabled":true`)
+		db.AssertExists(t, "webhooks", map[string]interface{}{
+			"id":         8,
+			"is_enabled": true,
+			"owner_id":   1,
+		}, false)
+	})
+	for _, tc := range []struct {
+		name string
+		id   int64
+	}{
+		{name: "another user's webhook", id: 6},
+		{name: "project webhook", id: 1},
+	} {
+		t.Run(tc.name+" is forbidden", func(t *testing.T) {
+			disableWebhook(t, tc.id)
+			rec := humaRequest(t, e, http.MethodPost, fmt.Sprintf("/api/v2/user/settings/webhooks/%d/enable", tc.id), "", token, "")
+			assert.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
+			db.AssertExists(t, "webhooks", map[string]interface{}{
+				"id":         tc.id,
+				"is_enabled": false,
+			}, false)
+		})
+	}
 }

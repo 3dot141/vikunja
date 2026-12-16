@@ -22,7 +22,8 @@ import (
 )
 
 type webhooks20261104201606 struct {
-	IsDisabled bool `xorm:"not null default false"`
+	IsEnabled bool  `xorm:"not null default true"`
+	OwnerID   int64 `xorm:"bigint not null default 0 index"`
 }
 
 func (webhooks20261104201606) TableName() string {
@@ -32,9 +33,13 @@ func (webhooks20261104201606) TableName() string {
 func init() {
 	migrations = append(migrations, &xormigrate.Migration{
 		ID:          "20261104201606",
-		Description: "Add disabled state to webhooks",
+		Description: "Add enabled state and owner to webhooks",
 		Migrate: func(tx *xorm.Engine) error {
-			return partialSync(tx, webhooks20261104201606{})
+			if err := partialSync(tx, webhooks20261104201606{}); err != nil {
+				return err
+			}
+			_, err := tx.Exec("UPDATE webhooks SET owner_id = created_by_id")
+			return err
 		},
 		Rollback: func(tx *xorm.Engine) error {
 			return nil

@@ -47,6 +47,8 @@ func TestWebhookDeliveryListener_SkipsDisabledQueuedWebhook(t *testing.T) {
 	webhook := &Webhook{
 		ProjectID:   1,
 		CreatedByID: 1,
+		OwnerID:     1,
+		IsEnabled:   true,
 		TargetURL:   ts.URL,
 		Events:      []string{"task.updated"},
 	}
@@ -57,7 +59,7 @@ func TestWebhookDeliveryListener_SkipsDisabledQueuedWebhook(t *testing.T) {
 		Payload:   &WebhookPayload{EventName: "task.updated"},
 	})
 	require.NoError(t, err)
-	_, err = s.ID(webhook.ID).Cols("is_disabled").Update(&Webhook{IsDisabled: true})
+	_, err = s.ID(webhook.ID).Cols("is_enabled").Update(&Webhook{IsEnabled: false})
 	require.NoError(t, err)
 	require.NoError(t, s.Commit())
 
@@ -69,14 +71,16 @@ func TestWebhookListener_SkipsDisabledDeletedProject(t *testing.T) {
 	f := setupAccessLoss(t)
 	_, err := f.s.ID(f.child.ID).Delete(&Project{})
 	require.NoError(t, err)
-	_, err = f.s.ID(f.webhookC).Cols("is_disabled", "events").Update(&Webhook{
-		IsDisabled: true,
-		Events:     []string{"project.deleted"},
+	_, err = f.s.ID(f.webhookC).Cols("is_enabled", "events").Update(&Webhook{
+		IsEnabled: false,
+		Events:    []string{"project.deleted"},
 	})
 	require.NoError(t, err)
 	active := &Webhook{
 		ProjectID:   f.child.ID,
 		CreatedByID: f.owner.ID,
+		OwnerID:     f.owner.ID,
+		IsEnabled:   true,
 		TargetURL:   "https://example.com/active",
 		Events:      []string{"project.deleted"},
 	}
@@ -92,7 +96,7 @@ func TestWebhookListener_SkipsDisabledDeletedProject(t *testing.T) {
 
 func TestWebhookListener_TeamReinstatementDoesNotEnable(t *testing.T) {
 	f := setupAccessLoss(t)
-	_, err := f.s.In("id", f.webhookP, f.webhookC).Cols("is_disabled").Update(&Webhook{IsDisabled: true})
+	_, err := f.s.In("id", f.webhookP, f.webhookC).Cols("is_enabled").Update(&Webhook{IsEnabled: false})
 	require.NoError(t, err)
 	f.shareViaTeam(t)
 	require.NoError(t, f.s.Commit())
@@ -104,9 +108,9 @@ func TestWebhookListener_TeamReinstatementDoesNotEnable(t *testing.T) {
 	}, &WebhookListener{EventName: "task.updated"})
 	assert.Empty(t, events.GetDispatchedEvents((&WebhookDeliveryEvent{}).Name()))
 	db.AssertExists(t, "webhooks", map[string]interface{}{
-		"id":            f.webhookC,
-		"is_disabled":   true,
-		"created_by_id": f.member.ID,
+		"id":         f.webhookC,
+		"is_enabled": false,
+		"owner_id":   f.member.ID,
 	}, false)
 }
 
@@ -116,15 +120,17 @@ func TestWebhookListener_SkipsDisabledUserWebhook(t *testing.T) {
 	disabled := &Webhook{
 		UserID:      f.owner.ID,
 		CreatedByID: f.owner.ID,
+		OwnerID:     f.owner.ID,
 		TargetURL:   "https://example.com/disabled",
 		Events:      []string{"task.reminder.fired"},
-		IsDisabled:  true,
 	}
 	_, err := f.s.Insert(disabled)
 	require.NoError(t, err)
 	active := &Webhook{
 		UserID:      f.owner.ID,
 		CreatedByID: f.owner.ID,
+		OwnerID:     f.owner.ID,
+		IsEnabled:   true,
 		TargetURL:   "https://example.com/active",
 		Events:      []string{"task.reminder.fired"},
 	}
@@ -140,4 +146,30 @@ func TestWebhookListener_SkipsDisabledUserWebhook(t *testing.T) {
 	deliveries := webhookDeliveriesByID(t)
 	assert.Contains(t, deliveries, active.ID)
 	assert.NotContains(t, deliveries, disabled.ID)
+}
+
+func TestWebhookListener_ChecksOwnerAccess(t *testing.T) {
+	f := setupAccessLoss(t)
+	_, err := f.s.ID(f.webhookC).Cols("owner_id").Update(&Webhook{OwnerID: f.owner.ID})
+	require.NoError(t, err)
+	createdByOwner := &Webhook{
+		ProjectID:   f.child.ID,
+		CreatedByID: f.owner.ID,
+		OwnerID:     f.member.ID,
+		IsEnabled:   true,
+		TargetURL:   "https://example.com/owned-by-member",
+		Events:      []string{"task.updated"},
+	}
+	_, err = f.s.Insert(createdByOwner)
+	require.NoError(t, err)
+	require.NoError(t, f.s.Commit())
+
+	events.ClearDispatchedEvents()
+	events.TestListener(t, &TaskUpdatedEvent{
+		Task: f.task,
+		Doer: f.owner,
+	}, &WebhookListener{EventName: "task.updated"})
+	deliveries := webhookDeliveriesByID(t)
+	assert.Contains(t, deliveries, f.webhookC)
+	assert.NotContains(t, deliveries, createdByOwner.ID)
 }
