@@ -200,10 +200,10 @@ func TestHumaTaskReference(t *testing.T) {
 			assert.Equal(t, http.StatusForbidden, rec.Code)
 		})
 		t.Run("Writable link share", func(t *testing.T) {
-			// Link share 2 has write access to project 2, which holds task 13.
+			// Link shares cannot push references even with write access.
 			rec := humaRequest(t, e, http.MethodPut, "/api/v2/tasks/13/references", `{"url":"https://example.com/from-share","title":"x"}`, linkShareToken(t, 2, "test2", 2, models.PermissionWrite), "")
-			require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-			assert.Equal(t, int64(-2), decodeTaskReference(t, rec).CreatedBy.ID)
+			assert.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
+			db.AssertMissing(t, "task_references", map[string]interface{}{"url": "https://example.com/from-share"})
 		})
 		t.Run("No PATCH and no POST", func(t *testing.T) {
 			for _, method := range []string{http.MethodPatch, http.MethodPost} {
