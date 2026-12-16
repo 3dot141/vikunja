@@ -168,9 +168,7 @@ func updateTaskBucket(s *xorm.Session, a web.Auth, b *TaskBucket) (err error) {
 				}
 				// The task is already in the correct bucket, so there is
 				// nothing to move and no count to bump.
-				if b.BucketID == oldTaskBucket.BucketID {
-					updateBucket = false
-				}
+				updateBucket = b.BucketID != oldTaskBucket.BucketID
 			}
 		}
 
