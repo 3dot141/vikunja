@@ -113,8 +113,8 @@ func TestTaskReference_Events(t *testing.T) {
 		s := db.NewSession()
 		defer s.Close()
 
-		share := &LinkSharing{ID: 2, ProjectID: 1, Permission: PermissionWrite}
-		require.NoError(t, (&TaskReference{ID: 1, TaskID: 1}).Delete(s, share))
+		doer := &user.User{ID: 1}
+		require.NoError(t, (&TaskReference{ID: 1, TaskID: 1}).Delete(s, doer))
 		require.NoError(t, s.Commit())
 		events.DispatchPending(context.Background(), s)
 
@@ -124,7 +124,7 @@ func TestTaskReference_Events(t *testing.T) {
 		assert.Equal(t, int64(1), ev.Reference.ID)
 		assert.Equal(t, "https://github.com/go-vikunja/vikunja/pull/1", ev.Reference.URL)
 		require.NotNil(t, ev.Doer)
-		assert.Equal(t, share.GetID(), ev.Doer.ID)
+		assert.Equal(t, doer.ID, ev.Doer.ID)
 	})
 }
 
