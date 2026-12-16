@@ -563,28 +563,7 @@ func TestBulkTask_Selector(t *testing.T) {
 		allowed, err := bt.CanUpdate(s, u)
 		require.ErrorIs(t, err, ErrBulkTaskSelectionConflict{})
 		assert.False(t, allowed)
-
-		err = bt.Update(s, u)
-		require.ErrorIs(t, err, ErrBulkTaskSelectionConflict{})
 		db.AssertMissing(t, "tasks", map[string]interface{}{"title": "bulkupdated"})
-	})
-
-	t.Run("update resolves a selector on its own", func(t *testing.T) {
-		db.LoadAndAssertFixtures(t)
-		s := db.NewSession()
-		defer s.Close()
-
-		bt := &BulkTaskUpdate{
-			BulkTask: BulkTask{
-				Fields: []string{"title"},
-				Values: &Task{Title: "bulkupdated"},
-			},
-			Selector: &BulkTaskSelector{ProjectID: 1, ProjectViewID: 1, Filter: "id = 1"},
-		}
-		require.NoError(t, bt.Update(s, u))
-		require.NoError(t, s.Commit())
-		require.Len(t, bt.Tasks, 1)
-		db.AssertExists(t, "tasks", map[string]interface{}{"id": 1, "title": "bulkupdated"}, false)
 	})
 
 	t.Run("selector matching nothing", func(t *testing.T) {

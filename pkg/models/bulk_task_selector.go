@@ -35,10 +35,9 @@ type BulkTaskSelector struct {
 	FilterTimezone     string `json:"filter_timezone" doc:"The time zone in which dates like \"now\" in the filter are resolved, e.g. Europe/Berlin."`
 }
 
-// resolveSelection turns the selector into TaskIDs, once. Update calls it too,
-// so it never runs on an unresolved selector.
+// resolveSelection turns the selector into TaskIDs.
 func (bt *BulkTaskUpdate) resolveSelection(s *xorm.Session, a web.Auth) error {
-	if bt.selectionResolved || bt.Selector == nil {
+	if bt.Selector == nil {
 		return nil
 	}
 	if len(bt.TaskIDs) > 0 {
@@ -74,6 +73,5 @@ func (bt *BulkTaskUpdate) resolveSelection(s *xorm.Session, a web.Auth) error {
 	for _, t := range tasks {
 		bt.TaskIDs = append(bt.TaskIDs, t.ID)
 	}
-	bt.selectionResolved = true
 	return nil
 }
