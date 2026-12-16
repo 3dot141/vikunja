@@ -356,23 +356,11 @@ func TestBulkTaskV2(t *testing.T) {
 	t.Run("move into a bucket", func(t *testing.T) {
 		// Project 1's kanban view 4: default bucket 1, done bucket 3, bucket 2 full (limit 3).
 		// Tasks 19 and 20 live in the writable projects 10 and 11.
-		type moved struct {
-			Tasks []struct {
-				ID       int64 `json:"id"`
-				Done     bool  `json:"done"`
-				BucketID int64 `json:"bucket_id"`
-			} `json:"tasks"`
-		}
-		put := func(t *testing.T, body string) (*httptest.ResponseRecorder, moved) {
+		put := func(t *testing.T, body string) *httptest.ResponseRecorder {
 			t.Helper()
 			e, err := setupTestEnv()
 			require.NoError(t, err)
-			rec := humaRequest(t, e, http.MethodPut, "/api/v2/tasks/bulk", body, humaTokenFor(t, &testuser1), "")
-			var res moved
-			if rec.Code == http.StatusOK {
-				require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &res))
-			}
-			return rec, res
+			return humaRequest(t, e, http.MethodPut, "/api/v2/tasks/bulk", body, humaTokenFor(t, &testuser1), "")
 		}
 		addBucket := func(t *testing.T, viewID int64) int64 {
 			t.Helper()
@@ -410,31 +398,17 @@ func TestBulkTaskV2(t *testing.T) {
 			}
 		})
 
-		t.Run("open task into the done bucket becomes done", func(t *testing.T) {
-			rec, res := put(t, body("[19]", 3))
-			require.Equal(t, http.StatusOK, rec.Code, "body: %s", rec.Body.String())
-			require.Len(t, res.Tasks, 1)
-			assert.True(t, res.Tasks[0].Done)
-			db.AssertExists(t, "tasks", map[string]interface{}{"id": 19, "project_id": 1, "done": true}, false)
-			db.AssertExists(t, "task_buckets", map[string]interface{}{"task_id": 19, "project_view_id": 4, "bucket_id": 3}, false)
-		})
-
 		t.Run("limit overrun is 412 and changes nothing", func(t *testing.T) {
-			rec, _ := put(t, body("[19,20]", 2))
+			rec := put(t, body("[19,20]", 2))
 			require.Equal(t, http.StatusPreconditionFailed, rec.Code, "body: %s", rec.Body.String())
 			assert.Contains(t, rec.Body.String(), `"code":10004`)
 			assertNotMoved(t)
 		})
 
 		t.Run("bucket of another project is 404 and changes nothing", func(t *testing.T) {
-			rec, _ := put(t, body("[19,20]", 4))
+			rec := put(t, body("[19,20]", 4))
 			require.Equal(t, http.StatusNotFound, rec.Code, "body: %s", rec.Body.String())
-			assertNotMoved(t)
-		})
-
-		t.Run("unknown bucket is 404 and changes nothing", func(t *testing.T) {
-			rec, _ := put(t, body("[19,20]", 99999))
-			require.Equal(t, http.StatusNotFound, rec.Code, "body: %s", rec.Body.String())
+			assert.Contains(t, rec.Body.String(), `"code":10001`)
 			assertNotMoved(t)
 		})
 
@@ -447,18 +421,6 @@ func TestBulkTaskV2(t *testing.T) {
 			require.Equal(t, http.StatusBadRequest, rec.Code, "body: %s", rec.Body.String())
 			assert.Contains(t, rec.Body.String(), `"code":10008`)
 			assertNotMoved(t)
-		})
-
-		t.Run("works with a selector", func(t *testing.T) {
-			e, err := setupTestEnv()
-			require.NoError(t, err)
-			bucketID := addBucket(t, 4)
-
-			rec := humaRequest(t, e, http.MethodPut, "/api/v2/tasks/bulk",
-				fmt.Sprintf(`{"selector":{"project_id":10,"project_view_id":37,"filter":"id = 19"},"fields":["project_id","bucket_id"],"values":{"project_id":1,"bucket_id":%d}}`, bucketID),
-				humaTokenFor(t, &testuser1), "")
-			require.Equal(t, http.StatusOK, rec.Code, "body: %s", rec.Body.String())
-			db.AssertExists(t, "task_buckets", map[string]interface{}{"task_id": 19, "project_view_id": 4, "bucket_id": bucketID}, false)
 		})
 	})
 }

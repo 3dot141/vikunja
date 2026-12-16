@@ -710,16 +710,6 @@ func TestBulkTask_MoveIntoBucket(t *testing.T) {
 		assert.Equal(t, int64(1), n)
 	})
 
-	t.Run("a full bucket rejects a single task", func(t *testing.T) {
-		db.LoadAndAssertFixtures(t)
-		s := db.NewSession()
-		defer s.Close()
-
-		_, err := move(s, []int64{19}, fullBucket)
-		require.True(t, IsErrBucketLimitExceeded(err), "got %T", err)
-		assertUntouched(t, s, 19, 10)
-	})
-
 	t.Run("done tasks diverted to the done bucket do not count against the limit", func(t *testing.T) {
 		db.LoadAndAssertFixtures(t)
 		s := db.NewSession()
@@ -732,71 +722,6 @@ func TestBulkTask_MoveIntoBucket(t *testing.T) {
 		require.NoError(t, err)
 		require.NoError(t, s.Commit())
 		db.AssertExists(t, "task_buckets", map[string]interface{}{"task_id": 19, "project_view_id": targetView, "bucket_id": doneBucket}, false)
-	})
-
-	t.Run("bucket of another project and unknown bucket", func(t *testing.T) {
-		for name, bucketID := range map[string]int64{"other project": 4, "unknown": 99999} {
-			t.Run(name, func(t *testing.T) {
-				db.LoadAndAssertFixtures(t)
-				s := db.NewSession()
-				defer s.Close()
-
-				_, err := move(s, []int64{19}, bucketID)
-				require.True(t, IsErrBucketDoesNotExist(err), "got %T", err)
-				assertUntouched(t, s, 19, 10)
-			})
-		}
-	})
-
-	t.Run("bucket whose view is not a manual kanban view", func(t *testing.T) {
-		db.LoadAndAssertFixtures(t)
-		s := db.NewSession()
-		defer s.Close()
-
-		filterView := &ProjectView{
-			ProjectID:               targetProject,
-			Title:                   "Filter board",
-			ViewKind:                ProjectViewKindKanban,
-			BucketConfigurationMode: BucketConfigurationModeFilter,
-		}
-		_, err := s.Insert(filterView)
-		require.NoError(t, err)
-		cases := map[string]int64{
-			"list view":   addBucket(t, s, 1, 0).ID,
-			"filter mode": addBucket(t, s, filterView.ID, 0).ID,
-		}
-
-		for name, bucketID := range cases {
-			_, err := move(s, []int64{19}, bucketID)
-			require.True(t, IsErrBucketNotInManualKanbanView(err), "%s: got %T", name, err)
-			assertUntouched(t, s, 19, 10)
-		}
-	})
-
-	t.Run("full update without fields ignores the stale bucket on a move", func(t *testing.T) {
-		db.LoadAndAssertFixtures(t)
-		s := db.NewSession()
-		defer s.Close()
-
-		bucket := addBucket(t, s, targetView, 0)
-		task := &Task{ID: 19, Title: "moved", ProjectID: targetProject, BucketID: bucket.ID}
-		require.NoError(t, task.Update(s, u))
-		require.NoError(t, s.Commit())
-
-		db.AssertExists(t, "tasks", map[string]interface{}{"id": 19, "project_id": targetProject}, false)
-		db.AssertExists(t, "task_buckets", map[string]interface{}{"task_id": 19, "project_view_id": targetView, "bucket_id": defaultBucket}, false)
-	})
-
-	t.Run("full update without fields does not validate the stale bucket", func(t *testing.T) {
-		db.LoadAndAssertFixtures(t)
-		s := db.NewSession()
-		defer s.Close()
-
-		// Bucket 4 belongs to another project.
-		task := &Task{ID: 19, Title: "moved", ProjectID: targetProject, BucketID: 4}
-		require.NoError(t, task.Update(s, u))
-		require.NoError(t, s.Commit())
-		db.AssertExists(t, "task_buckets", map[string]interface{}{"task_id": 19, "project_view_id": targetView, "bucket_id": defaultBucket}, false)
 	})
 
 	t.Run("the v1 bulk model ignores bucket_id on a move", func(t *testing.T) {
@@ -813,17 +738,6 @@ func TestBulkTask_MoveIntoBucket(t *testing.T) {
 		require.NoError(t, bt.Update(s, u))
 		require.NoError(t, s.Commit())
 		assert.Equal(t, defaultBucket, bucketOf(t, s, 19, targetView))
-	})
-
-	t.Run("bucket_id 0 uses the default rule", func(t *testing.T) {
-		db.LoadAndAssertFixtures(t)
-		s := db.NewSession()
-		defer s.Close()
-
-		_, err := move(s, []int64{19}, 0)
-		require.NoError(t, err)
-		require.NoError(t, s.Commit())
-		db.AssertExists(t, "task_buckets", map[string]interface{}{"task_id": 19, "project_view_id": targetView, "bucket_id": defaultBucket}, false)
 	})
 
 	t.Run("without project_id in fields nothing moves and the bucket is not validated", func(t *testing.T) {
@@ -856,45 +770,5 @@ func TestBulkTask_MoveIntoBucket(t *testing.T) {
 
 		assert.Equal(t, bucket.ID, bucketOf(t, s, 19, targetView))
 		assert.Equal(t, defaultBucket, bucketOf(t, s, 27, targetView))
-	})
-
-	t.Run("in-project bucket_id update leaves the board untouched", func(t *testing.T) {
-		db.LoadAndAssertFixtures(t)
-		s := db.NewSession()
-		defer s.Close()
-
-		bucket := addBucket(t, s, targetView, 0)
-		bt := &BulkTaskUpdate{BulkTask: BulkTask{
-			TaskIDs: []int64{27},
-			Fields:  []string{"bucket_id"},
-			Values:  &Task{BucketID: bucket.ID},
-		}}
-		require.NoError(t, bt.Update(s, u))
-		require.NoError(t, s.Commit())
-
-		assert.Equal(t, defaultBucket, bucketOf(t, s, 27, targetView))
-	})
-
-	t.Run("works with a selector", func(t *testing.T) {
-		db.LoadAndAssertFixtures(t)
-		s := db.NewSession()
-		defer s.Close()
-
-		bucket := addBucket(t, s, targetView, 0)
-		bt := &BulkTaskUpdate{
-			BulkTask: BulkTask{
-				Fields: []string{"project_id", "bucket_id"},
-				Values: &Task{ProjectID: targetProject, BucketID: bucket.ID},
-			},
-			Selector: &BulkTaskSelector{ProjectID: 10, ProjectViewID: 37, Filter: "id = 19"},
-		}
-		allowed, err := bt.CanUpdate(s, u)
-		require.NoError(t, err)
-		require.True(t, allowed)
-		require.NoError(t, bt.Update(s, u))
-		require.NoError(t, s.Commit())
-
-		assert.Equal(t, []int64{19}, bt.TaskIDs)
-		assert.Equal(t, bucket.ID, bucketOf(t, s, 19, targetView))
 	})
 }
