@@ -489,8 +489,7 @@ func TestBulkTask_Selector(t *testing.T) {
 func TestBulkTask_MoveIntoBucket(t *testing.T) {
 	u := &user.User{ID: 1}
 
-	// Tasks 19 and 20 live in the writable projects 10 and 11; project 1's kanban view 4
-	// has default bucket 1, done bucket 3 and bucket 2 (limit 3, already full).
+	// Tasks 19 and 20 live in the writable projects 10 and 11.
 	const (
 		targetProject = int64(1)
 		targetView    = int64(4)
@@ -506,7 +505,6 @@ func TestBulkTask_MoveIntoBucket(t *testing.T) {
 		require.NoError(t, err)
 		return b
 	}
-	// Puts a task into the bucket at an explicit position.
 	seat := func(t *testing.T, s *xorm.Session, taskID, viewID, bucketID int64, position float64) {
 		t.Helper()
 		require.NoError(t, (&TaskBucket{TaskID: taskID, ProjectViewID: viewID, BucketID: bucketID}).upsert(s))
@@ -715,7 +713,6 @@ func TestBulkTask_MoveIntoBucket(t *testing.T) {
 		s := db.NewSession()
 		defer s.Close()
 
-		// Bucket 2 is full, but the done task never enters it.
 		markTask(t, s, 19, &Task{Done: true}, "done")
 
 		_, err := move(s, []int64{19}, fullBucket)
