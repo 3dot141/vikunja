@@ -59,18 +59,6 @@ func TestNormalizeTaskReferenceURL(t *testing.T) {
 		require.NoError(t, err, tc.in)
 		assert.Equal(t, tc.want, got, tc.in)
 	}
-
-	for _, in := range []string{
-		"github.com/a/b",
-		"javascript://alert(1)",
-		"https:///path",
-		"https://exa mple.com/",
-		"https://User:Pw@Example.com/",
-	} {
-		_, err := normalizeTaskReferenceURL(in)
-		require.Error(t, err, in)
-		assert.True(t, isValidationError(err), in)
-	}
 }
 
 func isValidationError(err error) bool {

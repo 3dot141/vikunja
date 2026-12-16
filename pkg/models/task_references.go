@@ -52,7 +52,7 @@ type TaskReference struct {
 	ID     int64 `xorm:"bigint autoincr not null unique pk" json:"id" param:"reference" readOnly:"true" doc:"The unique, numeric id of this reference."`
 	TaskID int64 `xorm:"bigint not null unique(task_url)" json:"task_id" param:"task" readOnly:"true" doc:"The task this reference belongs to. Taken from the URL path."`
 
-	URL      string `xorm:"varchar(750) not null collate utf8mb4_bin unique(task_url) 'url'" json:"url" required:"true" minLength:"1" doc:"The http or https URL of the external item. Identifies the reference within its task: scheme and host are lowercased, the default port is dropped, and the path, query and fragment are kept as sent. At most 750 bytes after normalization."`
+	URL      string `xorm:"varchar(750) not null collate utf8mb4_bin unique(task_url) 'url'" json:"url" valid:"http_url" required:"true" minLength:"1" doc:"The http or https URL of the external item. Identifies the reference within its task: scheme and host are lowercased, the default port is dropped, and the path, query and fragment are kept as sent. At most 750 bytes after normalization."`
 	Title    string `xorm:"text not null" json:"title" valid:"dbtext" required:"true" minLength:"1" doc:"The display title of the external item."`
 	Provider string `xorm:"varchar(100) null" json:"provider" maxLength:"100" doc:"The system the item lives in, e.g. github or google_drive. Free text, lowercased on write. Picks the icon in the web UI from a built-in set, with a generic fallback."`
 	Kind     string `xorm:"varchar(100) null" json:"kind" maxLength:"100" doc:"What the item is within its provider, e.g. pull_request or file. Free text."`
@@ -77,21 +77,11 @@ func (*TaskReference) TableName() string {
 	return "task_references"
 }
 
-// Path, query and fragment are kept byte for byte: they may be case-sensitive.
+// Expects a URL that passed the http_url tag. Path, query and fragment are kept byte for byte: they may be case-sensitive.
 func normalizeTaskReferenceURL(raw string) (string, error) {
-	invalid := InvalidFieldErrorWithMessage([]string{"url: must be an absolute http or https URL"}, "Invalid reference url")
+	scheme, rest, _ := strings.Cut(strings.TrimSpace(raw), "://")
+	scheme = strings.ToLower(scheme)
 
-	raw = strings.TrimSpace(raw)
-	schemeEnd := strings.Index(raw, "://")
-	if schemeEnd < 0 {
-		return "", invalid
-	}
-	scheme := strings.ToLower(raw[:schemeEnd])
-	if scheme != "http" && scheme != "https" {
-		return "", invalid
-	}
-
-	rest := raw[schemeEnd+len("://"):]
 	authorityEnd := strings.IndexAny(rest, "/?#")
 	if authorityEnd < 0 {
 		authorityEnd = len(rest)
@@ -99,8 +89,8 @@ func normalizeTaskReferenceURL(raw string) (string, error) {
 	authority, tail := rest[:authorityEnd], rest[authorityEnd:]
 
 	parsed, err := url.Parse(scheme + "://" + authority)
-	if err != nil || parsed.User != nil || parsed.Hostname() == "" {
-		return "", invalid
+	if err != nil {
+		return "", err
 	}
 
 	host := strings.ToLower(parsed.Hostname())
@@ -116,9 +106,6 @@ func normalizeTaskReferenceURL(raw string) (string, error) {
 	}
 
 	normalized := scheme + "://" + host + tail
-	if _, err := url.Parse(normalized); err != nil {
-		return "", invalid
-	}
 	if len(normalized) > taskReferenceURLMaxBytes {
 		return "", InvalidFieldErrorWithMessage([]string{"url: must be at most 750 bytes after normalization"}, "Reference url is too long")
 	}
