@@ -162,7 +162,7 @@ func addCreatorsToTaskReferences(s *xorm.Session, refs []*TaskReference) error {
 	for _, r := range refs {
 		ids = append(ids, r.CreatedByID)
 	}
-	creators, err := getUsersOrLinkSharesFromIDs(s, ids)
+	creators, err := user.GetUsersByIDs(s, ids)
 	if err != nil {
 		return err
 	}
@@ -230,7 +230,7 @@ func (r *TaskReference) Update(s *xorm.Session, a web.Auth) error {
 		return err
 	}
 
-	doer, err := GetUserOrLinkShareUser(s, a)
+	doer, err := user.GetUserByID(s, a.GetID())
 	if err != nil {
 		return err
 	}
