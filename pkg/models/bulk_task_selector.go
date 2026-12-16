@@ -17,8 +17,6 @@
 package models
 
 import (
-	"fmt"
-
 	"code.vikunja.io/api/pkg/web"
 
 	"xorm.io/xorm"
@@ -66,10 +64,7 @@ func (bt *BulkTaskUpdate) resolveSelection(s *xorm.Session, a web.Auth) error {
 	if total > MaxTasksPerBulkUpdate {
 		return ErrBulkTaskUpdateTooManyTasks{Count: int(total)}
 	}
-	tasks, ok := result.([]*Task)
-	if !ok {
-		return fmt.Errorf("unexpected task collection result type %T", result)
-	}
+	tasks := result.([]*Task)
 	bt.TaskIDs = make([]int64, 0, len(tasks))
 	for _, t := range tasks {
 		bt.TaskIDs = append(bt.TaskIDs, t.ID)
