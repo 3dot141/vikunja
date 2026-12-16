@@ -542,13 +542,13 @@ func TestProjectMoveAccessLossCleanup(t *testing.T) {
 		require.NoError(t, f.s.Commit())
 		db.AssertMissing(t, "webhooks", map[string]interface{}{"id": f.webhookC})
 		db.AssertExists(t, "webhooks", map[string]interface{}{
-			"id":            f.webhookP,
-			"created_by_id": f.member.ID,
+			"id":       f.webhookP,
+			"owner_id": f.member.ID,
 		}, false)
 		db.AssertExists(t, "webhooks", map[string]interface{}{
-			"id":            othersWebhook,
-			"created_by_id": other.ID,
-			"is_disabled":   true,
+			"id":         othersWebhook,
+			"owner_id":   other.ID,
+			"is_enabled": false,
 		}, false)
 	})
 	t.Run("a link share moving the project gets the default cleanup", func(t *testing.T) {
@@ -623,8 +623,8 @@ func TestProjectMoveAccessLossCleanup(t *testing.T) {
 		require.NoError(t, f.moveChildToTopLevel(t, AccessLossCleanup{}, true))
 		require.NoError(t, f.s.Commit())
 		db.AssertExists(t, "webhooks", map[string]interface{}{
-			"id":            f.webhookC,
-			"created_by_id": f.member.ID,
+			"id":       f.webhookC,
+			"owner_id": f.member.ID,
 		}, false)
 		db.AssertExists(t, "link_shares", map[string]interface{}{
 			"id":           f.shareC,
@@ -657,6 +657,27 @@ func TestProjectMoveAccessLossCleanup(t *testing.T) {
 			ProjectID:   grandchild.ID,
 			SharingType: SharingTypeWithoutPassword,
 			SharedByID:  other.ID,
+		})
+		require.NoError(t, err)
+
+		err = f.moveChildToTopLevel(t, AccessLossCleanup{}, true)
+		require.Equal(t, &ErrAccessLossNeedsConfirmation{Webhooks: 1, LinkShares: 1}, err)
+	})
+	t.Run("ask counts webhooks by owner", func(t *testing.T) {
+		f := setupAccessLoss(t)
+		f.shareDirectly(t, PermissionWrite)
+		_, err := f.s.ID(f.webhookC).Cols("owner_id").Update(&Webhook{OwnerID: f.owner.ID})
+		require.NoError(t, err)
+		other := &user.User{ID: 3, Username: "user3"}
+		pu := &ProjectUser{ProjectID: f.parent.ID, Username: other.Username, Permission: PermissionWrite}
+		require.NoError(t, pu.Create(f.s, f.owner))
+		_, err = f.s.Insert(&Webhook{
+			TargetURL:   "https://example.com/access-loss",
+			Events:      []string{"task.updated"},
+			ProjectID:   f.child.ID,
+			CreatedByID: f.owner.ID,
+			OwnerID:     other.ID,
+			IsEnabled:   true,
 		})
 		require.NoError(t, err)
 
@@ -720,8 +741,8 @@ func TestProjectMovePreservesPreviouslyInaccessibleData(t *testing.T) {
 	}, false))
 	require.NoError(t, f.s.Commit())
 	db.AssertExists(t, "webhooks", map[string]interface{}{
-		"id":            oldWebhook,
-		"created_by_id": other.ID,
+		"id":       oldWebhook,
+		"owner_id": other.ID,
 	}, false)
 	db.AssertExists(t, "link_shares", map[string]interface{}{
 		"id":           oldShare.ID,
@@ -735,8 +756,8 @@ func TestProjectMoveDoesNotAskAboutPreviouslyInaccessibleData(t *testing.T) {
 	require.NoError(t, f.moveChildToTopLevel(t, AccessLossCleanup{}, true))
 	require.NoError(t, f.s.Commit())
 	db.AssertExists(t, "webhooks", map[string]interface{}{
-		"id":            f.webhookC,
-		"created_by_id": f.member.ID,
+		"id":       f.webhookC,
+		"owner_id": f.member.ID,
 	}, false)
 	db.AssertExists(t, "link_shares", map[string]interface{}{"id": f.shareC}, false)
 	db.AssertExists(t, "projects", map[string]interface{}{

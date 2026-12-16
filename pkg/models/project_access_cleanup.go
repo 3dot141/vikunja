@@ -222,9 +222,9 @@ func checkAccessLossNeedsConfirmation(s *xorm.Session, projectIDsByUser map[int6
 	projectIDs = slices.Compact(projectIDs)
 
 	webhooks := []*Webhook{}
-	err := s.Cols("created_by_id", "project_id").
+	err := s.Cols("owner_id", "project_id").
 		In("project_id", projectIDs).
-		In("created_by_id", userIDs).
+		In("owner_id", userIDs).
 		Find(&webhooks)
 	if err != nil {
 		return err
@@ -240,7 +240,7 @@ func checkAccessLossNeedsConfirmation(s *xorm.Session, projectIDsByUser map[int6
 
 	affected := &ErrAccessLossNeedsConfirmation{}
 	for _, w := range webhooks {
-		if slices.Contains(projectIDsByUser[w.CreatedByID], w.ProjectID) {
+		if slices.Contains(projectIDsByUser[w.OwnerID], w.ProjectID) {
 			affected.Webhooks++
 		}
 	}
@@ -266,8 +266,8 @@ func projectAccessBeforeMove(s *xorm.Session, projectID int64) (*projectMoveAcce
 	inSubtree := builder.Or(builder.Eq{"project_id": projectID}, builder.In("project_id", subtreeIDs))
 	taskIDs := builder.Select("id").From("tasks").Where(inSubtree)
 
-	webhookCreatorIDs := []int64{}
-	err := s.Table("webhooks").Cols("created_by_id").Where(inSubtree).Find(&webhookCreatorIDs)
+	webhookOwnerIDs := []int64{}
+	err := s.Table("webhooks").Cols("owner_id").Where(inSubtree).Find(&webhookOwnerIDs)
 	if err != nil {
 		return nil, err
 	}
@@ -303,7 +303,7 @@ func projectAccessBeforeMove(s *xorm.Session, projectID int64) (*projectMoveAcce
 		return nil, err
 	}
 
-	userIDs := slices.Concat(webhookCreatorIDs, linkShareCreatorIDs, subscriberIDs, assigneeIDs)
+	userIDs := slices.Concat(webhookOwnerIDs, linkShareCreatorIDs, subscriberIDs, assigneeIDs)
 	slices.Sort(userIDs)
 	userIDs = slices.Compact(userIDs)
 

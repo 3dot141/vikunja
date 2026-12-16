@@ -232,6 +232,8 @@ func TestProjectMoveCleanupOptions(t *testing.T) {
 				Events:      []string{"task.updated"},
 				ProjectID:   child.ID,
 				CreatedByID: 1,
+				OwnerID:     1,
+				IsEnabled:   true,
 			},
 			linkShare: &models.LinkSharing{
 				Hash:        "access-loss-move",
@@ -274,14 +276,14 @@ func TestProjectMoveCleanupOptions(t *testing.T) {
 			"parent_project_id": *child.ParentProjectID,
 		}, false)
 		db.AssertExists(t, "webhooks", map[string]interface{}{
-			"id":            f.webhook.ID,
-			"created_by_id": 1,
+			"id":       f.webhook.ID,
+			"owner_id": 1,
 		}, false)
 		db.AssertExists(t, "link_shares", map[string]interface{}{"id": f.linkShare.ID}, false)
 
-		rec = patch(t, e, child, `{"parent_project_id":0,"keep_webhooks":true,"revoke_link_shares":true}`)
+		rec = patch(t, e, child, `{"parent_project_id":0,"delete_webhooks":false,"revoke_link_shares":true}`)
 		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-		assert.NotContains(t, rec.Body.String(), "keep_webhooks")
+		assert.NotContains(t, rec.Body.String(), "delete_webhooks")
 		assert.NotContains(t, rec.Body.String(), "ask_before_access_loss")
 		db.AssertExists(t, "projects", map[string]interface{}{
 			"id":                child.ID,
@@ -289,18 +291,29 @@ func TestProjectMoveCleanupOptions(t *testing.T) {
 		}, false)
 		db.AssertExists(t, "webhooks", map[string]interface{}{
 			"id":            f.webhook.ID,
-			"created_by_id": 6,
+			"owner_id":      6,
+			"created_by_id": 1,
+			"is_enabled":    true,
 		}, false)
 		db.AssertMissing(t, "link_shares", map[string]interface{}{"id": f.linkShare.ID})
 	})
-	t.Run("without options a move keeps today's defaults", func(t *testing.T) {
-		e, err := setupTestEnv()
-		require.NoError(t, err)
-		child, f := setup(t)
+	t.Run("without options a move deletes webhooks and keeps link shares", func(t *testing.T) {
+		for _, method := range []string{http.MethodPatch, http.MethodPut} {
+			t.Run(method, func(t *testing.T) {
+				e, err := setupTestEnv()
+				require.NoError(t, err)
+				child, f := setup(t)
 
-		rec := patch(t, e, child, `{"parent_project_id":0}`)
-		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-		db.AssertMissing(t, "webhooks", map[string]interface{}{"id": f.webhook.ID})
-		db.AssertExists(t, "link_shares", map[string]interface{}{"id": f.linkShare.ID}, false)
+				var rec *httptest.ResponseRecorder
+				if method == http.MethodPatch {
+					rec = patch(t, e, child, `{"parent_project_id":0}`)
+				} else {
+					rec = humaRequest(t, e, http.MethodPut, fmt.Sprintf("/api/v2/projects/%d", child.ID), `{"title":"move child","parent_project_id":0}`, humaTokenFor(t, &user.User{ID: 6}), "application/json")
+				}
+				require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+				db.AssertMissing(t, "webhooks", map[string]interface{}{"id": f.webhook.ID})
+				db.AssertExists(t, "link_shares", map[string]interface{}{"id": f.linkShare.ID}, false)
+			})
+		}
 	})
 }
