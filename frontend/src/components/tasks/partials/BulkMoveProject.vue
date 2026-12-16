@@ -13,7 +13,7 @@
 		</p>
 		<form
 			v-else
-			class="bulk-edit-bar__form"
+			class="bulk-move__form"
 			@submit.prevent="submit"
 		>
 			<p class="has-text-weight-bold">
@@ -148,6 +148,12 @@ function submit() {
 </script>
 
 <style lang="scss" scoped>
+.bulk-move__form {
+	display: flex;
+	flex-direction: column;
+	gap: .75rem;
+}
+
 .bulk-move__actions {
 	display: flex;
 	justify-content: space-between;
