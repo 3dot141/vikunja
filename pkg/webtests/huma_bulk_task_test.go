@@ -313,6 +313,30 @@ func TestBulkTaskV2(t *testing.T) {
 			require.Equal(t, http.StatusOK, rec.Code, "body: %s", rec.Body.String())
 			db.AssertExists(t, "tasks", map[string]interface{}{"id": 1, "project_id": 10}, false)
 		})
+
+		t.Run("selector matching more than 250 tasks is rejected", func(t *testing.T) {
+			e, err := setupTestEnv()
+			require.NoError(t, err)
+			s := db.NewSession()
+			for i := range 251 {
+				_, err := s.Insert(&models.Task{
+					Title:       "cap filler",
+					ProjectID:   1,
+					Index:       int64(1000 + i),
+					CreatedByID: testuser1.ID,
+				})
+				require.NoError(t, err)
+			}
+			require.NoError(t, s.Commit())
+			require.NoError(t, s.Close())
+
+			rec := humaRequest(t, e, http.MethodPut, "/api/v2/tasks/bulk",
+				`{"selector":{"project_id":1,"project_view_id":1,"s":"cap filler"},"fields":["title"],"values":{"title":"shouldnothappen"}}`,
+				humaTokenFor(t, &testuser1), "")
+			require.Equal(t, http.StatusBadRequest, rec.Code, "body: %s", rec.Body.String())
+			assert.Contains(t, rec.Body.String(), `"code":4043`)
+			db.AssertMissing(t, "tasks", map[string]interface{}{"title": "shouldnothappen"})
+		})
 	})
 }
 
