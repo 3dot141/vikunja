@@ -121,7 +121,7 @@ func TestProjectUserRemovalCleanupOptions(t *testing.T) {
 		require.NoError(t, err)
 		require.NoError(t, s.Commit())
 
-		rec := apiTokenReq(e, http.MethodDelete, "/api/v2/projects/10/users/user1?keep_webhooks=true&revoke_link_shares=true", userJWT(t, 3), "")
+		rec := apiTokenReq(e, http.MethodDelete, "/api/v2/projects/10/users/user1?delete_webhooks=false&revoke_link_shares=true", userJWT(t, 3), "")
 		assert.Equal(t, http.StatusNoContent, rec.Code, rec.Body.String())
 		db.AssertExists(t, "webhooks", map[string]interface{}{
 			"id":            f.webhook.ID,
@@ -178,7 +178,7 @@ func TestTeamAccessRemovalCleanupOptions(t *testing.T) {
 			require.NoError(t, err)
 			f, team := setup(t)
 
-			rec := apiTokenReq(e, http.MethodDelete, path(team)+"?keep_webhooks=true&revoke_link_shares=true", userJWT(t, 6), "")
+			rec := apiTokenReq(e, http.MethodDelete, path(team)+"?delete_webhooks=false&revoke_link_shares=true", userJWT(t, 6), "")
 			assert.Equal(t, http.StatusNoContent, rec.Code, rec.Body.String())
 			db.AssertExists(t, "webhooks", map[string]interface{}{
 				"id":            f.webhook.ID,
@@ -194,7 +194,7 @@ func TestTeamAccessRemovalCleanupOptions(t *testing.T) {
 		require.NoError(t, err)
 		f, team := setup(t)
 
-		path := fmt.Sprintf("/api/v2/teams/%d/members/user1?keep_webhooks=true", team.ID)
+		path := fmt.Sprintf("/api/v2/teams/%d/members/user1?delete_webhooks=false", team.ID)
 		rec := apiTokenReq(e, http.MethodDelete, path, userJWT(t, 1), "")
 		assert.Equal(t, http.StatusNoContent, rec.Code, rec.Body.String())
 		db.AssertMissing(t, "webhooks", map[string]interface{}{"id": f.webhook.ID})

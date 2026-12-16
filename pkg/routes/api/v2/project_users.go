@@ -67,7 +67,7 @@ func RegisterProjectUserRoutes(api huma.API) {
 	Register(api, huma.Operation{
 		OperationID: "project-users-delete",
 		Summary:     "Remove a user's access to a project",
-		Description: "Revokes a user's direct access to the project, identified by username in the path. Only project admins may do this. Users who lose access to a project or its child projects lose their task assignments and subscriptions there; keep_webhooks and revoke_link_shares decide what happens to their webhooks and link shares.",
+		Description: "Revokes a user's direct access to the project, identified by username in the path. Only project admins may do this. Users who lose access to a project or its child projects lose their task assignments and subscriptions there; delete_webhooks and revoke_link_shares decide what happens to their webhooks and link shares.",
 		Method:      http.MethodDelete,
 		Path:        "/projects/{project}/users/{user}",
 		Tags:        tags,
@@ -142,7 +142,7 @@ func projectUsersDelete(ctx context.Context, in *struct {
 		ProjectID: in.ProjectID,
 		Username:  in.Username,
 		AccessLossCleanup: models.AccessLossCleanup{
-			KeepWebhooks:     in.KeepWebhooks,
+			KeepWebhooks:     !in.DeleteWebhooks,
 			RevokeLinkShares: in.RevokeLinkShares,
 		},
 	}, a); err != nil {
