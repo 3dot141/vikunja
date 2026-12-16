@@ -97,6 +97,8 @@ func (f *accessLossFixture) insertWebhook(t *testing.T, projectID, createdByID i
 		Events:      []string{"task.updated"},
 		ProjectID:   projectID,
 		CreatedByID: createdByID,
+		OwnerID:     createdByID,
+		IsEnabled:   true,
 	}
 	_, err := f.s.Insert(w)
 	require.NoError(t, err)
@@ -163,23 +165,22 @@ func (f *accessLossFixture) assertWebhooksDeleted(t *testing.T) {
 
 func (f *accessLossFixture) assertWebhooksTransferredTo(t *testing.T, u *user.User) {
 	t.Helper()
-	db.AssertExists(t, "webhooks", map[string]interface{}{
-		"id":            f.webhookP,
-		"created_by_id": u.ID,
-	}, false)
-	db.AssertExists(t, "webhooks", map[string]interface{}{
-		"id":            f.webhookC,
-		"created_by_id": u.ID,
-	}, false)
-}
-
-func (f *accessLossFixture) assertWebhooksDisabledFor(t *testing.T, creator *user.User) {
-	t.Helper()
 	for _, id := range []int64{f.webhookP, f.webhookC} {
 		db.AssertExists(t, "webhooks", map[string]interface{}{
 			"id":            id,
-			"created_by_id": creator.ID,
-			"is_disabled":   true,
+			"owner_id":      u.ID,
+			"created_by_id": f.member.ID,
+		}, false)
+	}
+}
+
+func (f *accessLossFixture) assertWebhooksDisabledFor(t *testing.T, owner *user.User) {
+	t.Helper()
+	for _, id := range []int64{f.webhookP, f.webhookC} {
+		db.AssertExists(t, "webhooks", map[string]interface{}{
+			"id":         id,
+			"owner_id":   owner.ID,
+			"is_enabled": false,
 		}, false)
 	}
 }
@@ -241,10 +242,10 @@ func TestProjectAccessLossCleanup(t *testing.T) {
 			f.webhookC,
 		} {
 			db.AssertExists(t, "webhooks", map[string]interface{}{
-				"id":            id,
-				"created_by_id": f.member.ID,
-				"target_url":    "https://example.com/access-loss",
-				"is_disabled":   true,
+				"id":         id,
+				"owner_id":   f.member.ID,
+				"target_url": "https://example.com/access-loss",
+				"is_enabled": false,
 			}, false)
 		}
 		db.AssertMissing(t, "task_assignees", map[string]interface{}{
@@ -411,14 +412,7 @@ func TestProjectAccessLossCleanupOptions(t *testing.T) {
 
 		require.NoError(t, removeShare(t, f, AccessLossCleanup{KeepWebhooks: true}))
 		require.NoError(t, f.s.Commit())
-		db.AssertExists(t, "webhooks", map[string]interface{}{
-			"id":            f.webhookP,
-			"created_by_id": f.owner.ID,
-		}, false)
-		db.AssertExists(t, "webhooks", map[string]interface{}{
-			"id":            f.webhookC,
-			"created_by_id": f.owner.ID,
-		}, false)
+		f.assertWebhooksTransferredTo(t, f.owner)
 	})
 	t.Run("team deletion deletes the doer's hooks and disables other members' hooks", func(t *testing.T) {
 		f := setupAccessLoss(t)
@@ -463,9 +457,9 @@ func TestProjectAccessLossCleanupOptions(t *testing.T) {
 		require.NoError(t, f.s.Commit())
 		f.assertWebhooksDeleted(t)
 		db.AssertExists(t, "webhooks", map[string]interface{}{
-			"id":            othersWebhook,
-			"created_by_id": other.ID,
-			"is_disabled":   true,
+			"id":         othersWebhook,
+			"owner_id":   other.ID,
+			"is_enabled": false,
 		}, false)
 	})
 	t.Run("team sync disables webhooks and keeps link shares", func(t *testing.T) {
@@ -479,9 +473,9 @@ func TestProjectAccessLossCleanupOptions(t *testing.T) {
 			f.webhookC,
 		} {
 			db.AssertExists(t, "webhooks", map[string]interface{}{
-				"id":            id,
-				"created_by_id": f.member.ID,
-				"is_disabled":   true,
+				"id":         id,
+				"owner_id":   f.member.ID,
+				"is_enabled": false,
 			}, false)
 		}
 		db.AssertExists(t, "link_shares", map[string]interface{}{"id": f.shareP}, false)
@@ -492,7 +486,7 @@ func TestProjectAccessLossCleanupOptions(t *testing.T) {
 func TestWebhookListener_DeliversTransferredWebhook(t *testing.T) {
 	f := setupAccessLoss(t)
 	f.shareDirectly(t, PermissionWrite)
-	_, err := f.s.ID(f.webhookP).Cols("is_disabled").Update(&Webhook{IsDisabled: true})
+	_, err := f.s.ID(f.webhookP).Cols("is_enabled").Update(&Webhook{IsEnabled: false})
 	require.NoError(t, err)
 	doer := &user.User{
 		ID:       3,
@@ -513,12 +507,12 @@ func TestWebhookListener_DeliversTransferredWebhook(t *testing.T) {
 	require.NoError(t, f.s.Commit())
 	f.assertWebhooksTransferredTo(t, doer)
 	db.AssertExists(t, "webhooks", map[string]interface{}{
-		"id":          f.webhookP,
-		"is_disabled": true,
+		"id":         f.webhookP,
+		"is_enabled": false,
 	}, false)
 	db.AssertExists(t, "webhooks", map[string]interface{}{
-		"id":          f.webhookC,
-		"is_disabled": false,
+		"id":         f.webhookC,
+		"is_enabled": true,
 	}, false)
 
 	events.ClearDispatchedEvents()

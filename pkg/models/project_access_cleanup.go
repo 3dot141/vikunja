@@ -151,10 +151,10 @@ func retainLostUserWebhooks(s *xorm.Session, userID, doerID int64, lost []int64,
 	}
 	if len(transferIDs) > 0 {
 		_, err := s.In("project_id", transferIDs).
-			And("created_by_id = ?", userID).
-			Cols("created_by_id").
+			And("owner_id = ?", userID).
+			Cols("owner_id").
 			NoAutoTime().
-			Update(&Webhook{CreatedByID: doerID})
+			Update(&Webhook{OwnerID: doerID})
 		if err != nil {
 			return err
 		}
@@ -163,10 +163,10 @@ func retainLostUserWebhooks(s *xorm.Session, userID, doerID int64, lost []int64,
 		return nil
 	}
 	_, err := s.In("project_id", disableIDs).
-		And("created_by_id = ?", userID).
-		Cols("is_disabled").
+		And("owner_id = ?", userID).
+		Cols("is_enabled").
 		NoAutoTime().
-		Update(&Webhook{IsDisabled: true})
+		Update(&Webhook{IsEnabled: false})
 	return err
 }
 

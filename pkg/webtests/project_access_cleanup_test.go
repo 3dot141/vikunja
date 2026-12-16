@@ -77,6 +77,8 @@ func insertUser1DataInProject10(t *testing.T) *accessLossV2Fixture {
 			Events:      []string{"task.updated"},
 			ProjectID:   10,
 			CreatedByID: 1,
+			OwnerID:     1,
+			IsEnabled:   true,
 		},
 		linkShare: &models.LinkSharing{
 			Hash:        "access-loss-v2",
@@ -123,7 +125,8 @@ func TestProjectUserRemovalCleanupOptions(t *testing.T) {
 		assert.Equal(t, http.StatusNoContent, rec.Code, rec.Body.String())
 		db.AssertExists(t, "webhooks", map[string]interface{}{
 			"id":            f.webhook.ID,
-			"created_by_id": 3,
+			"owner_id":      3,
+			"created_by_id": 1,
 			"target_url":    f.webhook.TargetURL,
 		}, false)
 		db.AssertMissing(t, "link_shares", map[string]interface{}{"id": f.linkShare.ID})
@@ -179,7 +182,8 @@ func TestTeamAccessRemovalCleanupOptions(t *testing.T) {
 			assert.Equal(t, http.StatusNoContent, rec.Code, rec.Body.String())
 			db.AssertExists(t, "webhooks", map[string]interface{}{
 				"id":            f.webhook.ID,
-				"created_by_id": 6,
+				"owner_id":      6,
+				"created_by_id": 1,
 			}, false)
 			db.AssertMissing(t, "link_shares", map[string]interface{}{"id": f.linkShare.ID})
 		})
