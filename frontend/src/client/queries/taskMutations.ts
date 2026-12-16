@@ -265,7 +265,6 @@ export function bulkUpdateTasksMutationOptions() {
 			if ('is_favorite' in values) await client.invalidateQueries({queryKey: projectKeys.list()})
 		},
 		successMessage: (tasks, {target}) => {
-			// A selector matches what exists when the request runs, which can differ from the count shown.
 			const count = target.kind === 'ids' ? target.taskIds.length : tasks.length
 			return i18n.global.t('task.bulkEdit.success', {count}, count)
 		},

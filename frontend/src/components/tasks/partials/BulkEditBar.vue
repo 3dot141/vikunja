@@ -365,7 +365,6 @@ onBeforeUnmount(() => settleConfirmation(false))
 async function selectAllMatching() {
 	const moveFocus = captureFocus()
 	props.selection.selectAllMatching()
-	// The button that was clicked is gone.
 	await moveFocus(() => clearTrigger.value?.$el)
 }
 
@@ -381,7 +380,6 @@ async function apply(values: BulkUpdateTasksInput['values'], labelChanges?: Bulk
 		return false
 	}
 	const target = props.selection.target.value
-	// A selector reaches tasks the user has not seen.
 	if (target.kind === 'query' && !await confirmQuery(target.total)) {
 		return false
 	}

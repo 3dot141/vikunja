@@ -204,7 +204,6 @@ const canWrite = computed(() => {
 })
 
 const canBulkEdit = computed(() => canWrite.value && !project.value?.is_archived)
-// Another page can only exist when there is more than one.
 const matching = useMatchingTasks(selector, () => canBulkEdit.value && totalPages.value > 1)
 const selection = useTaskSelection(computed(() => canBulkEdit.value ? listViewTasks(taskTree.value) : []), matching)
 

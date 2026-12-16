@@ -222,7 +222,6 @@ export function useTaskList(
 			expand: expandGetter(),
 		},
 	}))
-	// Built from the same params as the list request, so it matches what the list shows.
 	const selector = computed<BulkTaskSelector>(() => {
 		const {filter, q, filter_include_nulls, include_subprojects, filter_timezone} = scope.value.params
 		return {

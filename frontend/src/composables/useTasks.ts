@@ -23,8 +23,7 @@ export function useTasks(
 	return {...query, tasks, total, totalPages}
 }
 
-// The total comes from a count of the selector itself. The list total is not that: with
-// subtasks expanded it counts only top-level tasks, and it belongs to one page.
+// Not the list total: that counts top-level tasks of one page.
 export function useMatchingTasks(
 	selector: MaybeRefOrGetter<BulkTaskSelector>,
 	enabled: MaybeRefOrGetter<boolean>,

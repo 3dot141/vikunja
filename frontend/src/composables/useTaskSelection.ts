@@ -12,7 +12,6 @@ import type {TaskSelectionTarget} from '@/client/queries/taskMutations'
 
 export type {TaskSelectionTarget}
 
-// What the view's list request currently matches. The total is unknown until counted.
 export type MatchingTasks = {
 	selector: BulkTaskSelector
 	total: number | undefined
@@ -20,13 +19,11 @@ export type MatchingTasks = {
 
 export function useTaskSelection(orderedTasks: Ref<TaskResponse[]>, matching?: Ref<MatchingTasks>) {
 	const selection = shallowRef(new Set<number>())
-	// Set while every task matching the selector is selected, not just the loaded ones.
 	const query = shallowRef<{selector: BulkTaskSelector, total: number} | null>(null)
 	const anchor = ref<number | null>(null)
 	const rangeEnd = ref<number | null>(null)
 
 	const orderedIds = computed(() => orderedTasks.value.map(({id}) => id))
-	// In query mode the loaded rows are all selected; the rest is only known to the server.
 	const selectedTasks = computed(() => query.value
 		? orderedTasks.value
 		: orderedTasks.value.filter(({id}) => selection.value.has(id)))
@@ -35,7 +32,6 @@ export function useTaskSelection(orderedTasks: Ref<TaskResponse[]>, matching?: R
 	const hasSelection = computed(() => count.value > 0)
 	const allSelected = computed(() => selectedTasks.value.length === orderedIds.value.length)
 
-	// More tasks match than are loaded, and the loaded ones are all selected.
 	const matchingTotal = computed(() => {
 		const known = matching?.value.total
 		if (query.value || !hasSelection.value || !allSelected.value || known === undefined) {
@@ -59,7 +55,6 @@ export function useTaskSelection(orderedTasks: Ref<TaskResponse[]>, matching?: R
 		query.value = {selector: matching.value.selector, total: matching.value.total}
 	}
 
-	// Leaving falls back to the loaded rows, which is what the user can see.
 	function leaveQuery() {
 		if (query.value) {
 			selection.value = new Set(orderedIds.value)

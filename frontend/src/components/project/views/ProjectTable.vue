@@ -472,7 +472,6 @@ function setActiveColumnsSortParam() {
 		}, {})
 }
 
-// Another page can only exist when there is more than one.
 const matching = useMatchingTasks(selector, () => canWrite.value && totalPages.value > 1)
 const selection = useTaskSelection(computed(() => canWrite.value ? tasks.value : []), matching)
 
