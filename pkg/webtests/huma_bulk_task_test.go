@@ -320,7 +320,7 @@ func TestBulkTaskV2(t *testing.T) {
 			e, err := setupTestEnv()
 			require.NoError(t, err)
 			s := db.NewSession()
-			for i := range 251 {
+			for i := range 252 {
 				_, err := s.Insert(&models.Task{
 					Title:       "cap filler",
 					ProjectID:   1,
@@ -337,6 +337,7 @@ func TestBulkTaskV2(t *testing.T) {
 				humaTokenFor(t, &testuser1), "")
 			require.Equal(t, http.StatusBadRequest, rec.Code, "body: %s", rec.Body.String())
 			assert.Contains(t, rec.Body.String(), `"code":4043`)
+			assert.Contains(t, rec.Body.String(), `got 252`)
 			db.AssertMissing(t, "tasks", map[string]interface{}{"title": "shouldnothappen"})
 		})
 	})

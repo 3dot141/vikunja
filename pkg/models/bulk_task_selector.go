@@ -59,9 +59,12 @@ func (bt *BulkTaskUpdate) resolveSelection(s *xorm.Session, a web.Auth) error {
 		IncludeSubprojects: sel.IncludeSubprojects,
 		forceFlatTasks:     true,
 	}
-	result, _, _, err := tc.ReadAll(s, a, sel.Search, 1, MaxTasksPerBulkUpdate+1)
+	result, _, total, err := tc.ReadAll(s, a, sel.Search, 1, MaxTasksPerBulkUpdate)
 	if err != nil {
 		return err
+	}
+	if total > MaxTasksPerBulkUpdate {
+		return ErrBulkTaskUpdateTooManyTasks{Count: int(total)}
 	}
 	tasks, ok := result.([]*Task)
 	if !ok {
