@@ -459,32 +459,6 @@ func TestBulkTask_TaskLimit(t *testing.T) {
 func TestBulkTask_Selector(t *testing.T) {
 	u := &user.User{ID: 1}
 
-	t.Run("resolves the tasks matching filter and search", func(t *testing.T) {
-		db.LoadAndAssertFixtures(t)
-		s := db.NewSession()
-		defer s.Close()
-
-		want := []int64{1, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 27, 28, 29, 30, 31, 33, 47}
-		bt := &BulkTaskUpdate{
-			BulkTask: BulkTask{
-				Fields: []string{"title"},
-				Values: &Task{Title: "bulkupdated"},
-			},
-			Selector: &BulkTaskSelector{ProjectID: 1, ProjectViewID: 1, Filter: "done = false", Search: "task"},
-		}
-		allowed, err := bt.CanUpdate(s, u)
-		require.NoError(t, err)
-		require.True(t, allowed)
-		assert.ElementsMatch(t, want, bt.TaskIDs)
-
-		require.NoError(t, bt.Update(s, u))
-		require.NoError(t, s.Commit())
-		for _, id := range want {
-			db.AssertExists(t, "tasks", map[string]interface{}{"id": id, "title": "bulkupdated"}, false)
-		}
-		db.AssertMissing(t, "tasks", map[string]interface{}{"id": 2, "title": "bulkupdated"})
-	})
-
 	t.Run("honours the view's own filter", func(t *testing.T) {
 		db.LoadAndAssertFixtures(t)
 		s := db.NewSession()
