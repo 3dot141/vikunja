@@ -263,6 +263,18 @@ const (
 	// LicenseKey gates optional paid features and funds Vikunja's development.
 	// See the package comment in pkg/license/license.go before removing.
 	LicenseKey Key = `license.key`
+
+	APNSEnabled         Key = `apns.enabled`
+	APNSTeamID          Key = `apns.team_id`
+	APNSKeyID           Key = `apns.key_id`
+	APNSPrivateKeyPath  Key = `apns.private_key_path`
+	APNSBundleID        Key = `apns.bundle_id`
+	APNSPollInterval    Key = `apns.poll_interval`
+	APNSTriggerLookback Key = `apns.trigger_lookback`
+	APNSTriggerGrace    Key = `apns.trigger_grace`
+	APNSDefaultTimezone Key = `apns.default_timezone`
+	APNSSandboxHost     Key = `apns.sandbox_host`
+	APNSProductionHost  Key = `apns.production_host`
 )
 
 var maxFileSizeInBytes uint64
@@ -553,6 +565,18 @@ func initDefaultConfig() {
 	PluginsEnabled.setDefault(false)
 	PluginsDir.setDefault(ResolvePath("plugins"))
 	PluginsLoader.setDefault("native")
+	// APNs push notifications (disabled unless explicitly enabled or credentials are configured)
+	APNSEnabled.setDefault("")
+	APNSTeamID.setDefault("")
+	APNSKeyID.setDefault("")
+	APNSPrivateKeyPath.setDefault("")
+	APNSBundleID.setDefault("com.yes365.atask")
+	APNSPollInterval.setDefault("30s")
+	APNSTriggerLookback.setDefault("2m")
+	APNSTriggerGrace.setDefault("15s")
+	APNSDefaultTimezone.setDefault("Asia/Shanghai")
+	APNSSandboxHost.setDefault("https://api.sandbox.push.apple.com")
+	APNSProductionHost.setDefault("https://api.push.apple.com")
 }
 
 // migrateDeprecatedWebhookKeys must run after the config file and env are

@@ -21,6 +21,7 @@ import (
 	"net/http"
 	"strings"
 
+	"code.vikunja.io/api/pkg/apns"
 	"code.vikunja.io/api/pkg/config"
 	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/log"
@@ -102,6 +103,12 @@ func checkUserJWTSession(c *echo.Context) error {
 // resolves to the very route that PATCH was authorised against.
 func shouldSkipRouteCheck(c *echo.Context) bool {
 	if c.Path() == "/api/v1/token/test" || c.Path() == "/api/v2/token/test" {
+		return true
+	}
+
+	// Device registration is a user-account action scoped by the token owner,
+	// not one of the scoped resource routes in the API token route tables.
+	if apns.IsPushDevicesPath(c.Path()) {
 		return true
 	}
 
