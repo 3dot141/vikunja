@@ -92,7 +92,6 @@ import {projectQuery, type ProjectResponse} from '@/client/queries/projects'
 const props = defineProps<{
 	sourceProjectId: number,
 	pending: boolean,
-	// Resolves to whether the move happened.
 	move: (projectId: number, bucketId?: number) => Promise<boolean>,
 }>()
 
