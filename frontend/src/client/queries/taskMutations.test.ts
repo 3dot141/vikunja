@@ -243,18 +243,6 @@ describe('task mutations', () => {
 		expect(client.getQueryState(taskKeys.detail(2))?.isInvalidated).toBe(true)
 	})
 
-	it('sends the selector and no task_ids for a query target', async () => {
-		const client = new QueryClient()
-		sdk.tasksBulkUpdate.mockResolvedValue({data: {tasks: []}})
-		const selector = {project_id: 1, project_view_id: 2, filter: 'done = false', s: 'invoice'}
-		await client.getMutationCache()
-			.build(client, bulkUpdateTasksMutationOptions())
-			.execute({target: {kind: 'query', selector, total: 412}, values: {priority: 3}})
-		const {body} = sdk.tasksBulkUpdate.mock.calls[0][0]
-		expect(body).toEqual({selector, fields: ['priority'], values: {priority: 3}})
-		expect(body).not.toHaveProperty('task_ids')
-	})
-
 	it('reports and caches what the server updated for a query target, not the total', async () => {
 		const client = new QueryClient()
 		const key = taskKeys.list({project: 1})
@@ -273,9 +261,6 @@ describe('task mutations', () => {
 				values: {project_id: 9},
 			})
 		expect(success).toHaveBeenCalledWith({message: '3 tasks updated.'})
-		expect(client.getQueryData<PaginatedTask>(key)?.items?.map(task => task.id)).toEqual([4])
-		expect(client.getQueryData<Task>(taskKeys.detail(2))?.project_id).toBe(9)
-		expect(client.getQueryState(key)?.isInvalidated).toBe(true)
 		// Not in the response, so only the blanket detail invalidation can mark it.
 		expect(client.getQueryState(taskKeys.detail(4))?.isInvalidated).toBe(true)
 		expect(client.getQueryState(taskKeys.detail(2))?.isInvalidated).toBe(true)

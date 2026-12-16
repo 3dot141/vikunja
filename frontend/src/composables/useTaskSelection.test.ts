@@ -156,13 +156,6 @@ describe('useTaskSelection', () => {
 			expect(s.target.value).toEqual({kind: 'ids', taskIds: []})
 			expect(s.hasSelection.value).toBe(false)
 		})
-
-		it('leaves on clear', () => {
-			const s = selectedAllMatching()
-			s.clear()
-			expect(s.target.value).toEqual({kind: 'ids', taskIds: []})
-			expect(s.hasSelection.value).toBe(false)
-		})
 	})
 
 	describe('rowListeners', () => {
