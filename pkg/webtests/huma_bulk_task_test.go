@@ -422,6 +422,7 @@ func TestBulkTaskV2(t *testing.T) {
 		t.Run("limit overrun is 412 and changes nothing", func(t *testing.T) {
 			rec, _ := put(t, body("[19,20]", 2))
 			require.Equal(t, http.StatusPreconditionFailed, rec.Code, "body: %s", rec.Body.String())
+			assert.Contains(t, rec.Body.String(), `"code":10004`)
 			assertNotMoved(t)
 		})
 
@@ -444,6 +445,7 @@ func TestBulkTaskV2(t *testing.T) {
 
 			rec := humaRequest(t, e, http.MethodPut, "/api/v2/tasks/bulk", body("[19,20]", bucketID), humaTokenFor(t, &testuser1), "")
 			require.Equal(t, http.StatusBadRequest, rec.Code, "body: %s", rec.Body.String())
+			assert.Contains(t, rec.Body.String(), `"code":10008`)
 			assertNotMoved(t)
 		})
 
