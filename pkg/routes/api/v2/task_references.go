@@ -76,7 +76,7 @@ func RegisterTaskReferenceRoutes(api huma.API) {
 	Register(api, huma.Operation{
 		OperationID: "task-references-delete",
 		Summary:     "Delete a reference of a task",
-		Description: "Removes a reference from its task. It must belong to the task in the path. Requires write access to the task. Nothing in the other system is touched.",
+		Description: "Removes a reference from its task. It must belong to the task in the path. Requires write access to the task; link shares cannot delete references. Nothing in the other system is touched.",
 		Method:      http.MethodDelete,
 		Path:        "/tasks/{task}/references/{reference}",
 		Tags:        tags,

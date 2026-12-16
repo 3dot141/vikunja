@@ -3271,7 +3271,7 @@ export const taskReferencesUpsert = <ThrowOnError extends boolean = true>(option
 /**
  * Delete a reference of a task
  *
- * Removes a reference from its task. It must belong to the task in the path. Requires write access to the task. Nothing in the other system is touched.
+ * Removes a reference from its task. It must belong to the task in the path. Requires write access to the task; link shares cannot delete references. Nothing in the other system is touched.
  */
 export const taskReferencesDelete = <ThrowOnError extends boolean = true>(options: Options<TaskReferencesDeleteData, ThrowOnError>): RequestResult<TaskReferencesDeleteResponses, TaskReferencesDeleteErrors, ThrowOnError> => (options.client ?? client).delete<TaskReferencesDeleteResponses, TaskReferencesDeleteErrors, ThrowOnError>({
     security: [{
