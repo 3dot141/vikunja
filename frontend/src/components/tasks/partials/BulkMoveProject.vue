@@ -1,10 +1,8 @@
 <template>
-	<div
-		ref="root"
-		class="bulk-edit-bar__form"
-	>
+	<div class="bulk-edit-bar__form">
 		<ProjectSearch
 			v-if="target === null"
+			v-focus
 			:filter="project => project.id !== sourceProjectId"
 			@update:modelValue="chooseTarget"
 		/>
@@ -68,7 +66,7 @@
 			<div class="bulk-move__actions">
 				<XButton
 					variant="secondary"
-					@click="chooseAnother"
+					@click="target = null"
 				>
 					{{ $t('task.bulkEdit.chooseAnotherProject') }}
 				</XButton>
@@ -104,7 +102,6 @@ const targetId = computed(() => target.value?.id ?? null)
 const bucketId = ref('')
 const selectId = useId()
 const select = useTemplateRef<HTMLSelectElement>('select')
-const root = useTemplateRef<HTMLElement>('root')
 
 const {data: project, isPending} = useQuery(computed(() => projectQuery(targetId.value ?? 0)))
 
@@ -125,12 +122,6 @@ const groups = computed(() => manualViews.value
 function chooseTarget(chosen: ProjectResponse | null) {
 	bucketId.value = ''
 	target.value = chosen && {id: chosen.id, title: chosen.title}
-}
-
-async function chooseAnother() {
-	target.value = null
-	await nextTick()
-	root.value?.querySelector('input')?.focus()
 }
 
 // A failed project load (isPending false, no data) still shows the form so the default move works.
