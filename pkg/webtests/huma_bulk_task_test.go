@@ -277,6 +277,33 @@ func TestBulkTaskV2(t *testing.T) {
 			db.AssertMissing(t, "tasks", map[string]interface{}{"title": "shouldnothappen"})
 		})
 
+		t.Run("view of another project is rejected", func(t *testing.T) {
+			rec, _ := put(t, `{"selector":{"project_id":1,"project_view_id":37},"fields":["title"],"values":{"title":"shouldnothappen"}}`)
+			require.Equal(t, http.StatusNotFound, rec.Code, "body: %s", rec.Body.String())
+			assert.Contains(t, rec.Body.String(), `"code":3014`, "body: %s", rec.Body.String())
+			db.AssertMissing(t, "tasks", map[string]interface{}{"title": "shouldnothappen"})
+		})
+
+		t.Run("include_subprojects is forbidden when a subproject is read-only", func(t *testing.T) {
+			e, err := setupTestEnv()
+			require.NoError(t, err)
+			s := db.NewSession()
+			// testuser1 has write on project 10, so 43 inherits write until this read-only grant.
+			_, err = s.Insert(&models.ProjectUser{UserID: testuser1.ID, ProjectID: 43, Permission: models.PermissionRead})
+			require.NoError(t, err)
+			_, err = s.Insert(&models.Task{Title: "task in readonly subproject", ProjectID: 43, Index: 1, CreatedByID: 6})
+			require.NoError(t, err)
+			require.NoError(t, s.Commit())
+			require.NoError(t, s.Close())
+
+			rec := humaRequest(t, e, http.MethodPut, "/api/v2/tasks/bulk",
+				`{"selector":{"project_id":10,"project_view_id":37,"s":"task","include_subprojects":true},"fields":["title"],"values":{"title":"shouldnothappen"}}`,
+				humaTokenFor(t, &testuser1), "")
+			require.Equal(t, http.StatusForbidden, rec.Code, "body: %s", rec.Body.String())
+			db.AssertMissing(t, "tasks", map[string]interface{}{"title": "shouldnothappen"})
+			db.AssertExists(t, "tasks", map[string]interface{}{"id": 19, "title": "task #19"}, false)
+		})
+
 		t.Run("move is forbidden without write on the target project", func(t *testing.T) {
 			rec, _ := put(t, `{"selector":{"project_id":1,"project_view_id":1,"filter":"id = 1"},"fields":["project_id"],"values":{"project_id":3}}`)
 			require.Equal(t, http.StatusForbidden, rec.Code, "body: %s", rec.Body.String())
