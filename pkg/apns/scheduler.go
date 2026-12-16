@@ -22,6 +22,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"net/http"
 	"regexp"
 	"sort"
 	"strings"
@@ -410,6 +411,27 @@ func deviceTokenHash(token string) string {
 	return hex.EncodeToString(sum[:])
 }
 
+func normalizeEnvironment(environment string) string {
+	if strings.EqualFold(strings.TrimSpace(environment), "production") {
+		return "production"
+	}
+	return "sandbox"
+}
+
+func oppositeEnvironment(environment string) string {
+	if normalizeEnvironment(environment) == "production" {
+		return "sandbox"
+	}
+	return "production"
+}
+
+func isBadDeviceToken(err error) bool {
+	var apnsErr *Error
+	return errors.As(err, &apnsErr) &&
+		apnsErr.StatusCode == http.StatusBadRequest &&
+		strings.EqualFold(apnsErr.Reason, "BadDeviceToken")
+}
+
 func taskDedupKey(userID int64, deviceToken string, taskID int64, at time.Time) string {
 	return fmt.Sprintf("task:%d:%s:%d:%d", userID, deviceTokenHash(deviceToken), taskID, at.UTC().Unix())
 }
@@ -467,13 +489,15 @@ func (s *Scheduler) deliverTaskReminder(ctx context.Context, userID int64, tr ta
 			continue
 		}
 		payload := buildTaskReminderPayload(tk, at, d, s.locationForDevice(d))
-		if err := s.send(ctx, d, payload); err != nil {
+		res, err := s.send(ctx, d, payload)
+		if err != nil {
 			if IsInvalidDevice(err) {
 				removed[d.DeviceToken] = true
 			}
 			logSendError("task_reminder", tk.ID, d, err)
 			continue
 		}
+		logSendSuccess("task_reminder", tk.ID, "", d, res)
 		if err := s.markDelivered(key, now); err != nil {
 			log.Errorf("[APNs] could not mark task delivery: %s", err)
 		}
@@ -663,13 +687,15 @@ func (s *Scheduler) deliverSummaries(ctx context.Context, userID int64, tasks []
 			payload.Date = dateStr
 			payload.Slot = sl.name
 			payload.ScheduledAt = trigger.UTC().Format(time.RFC3339)
-			if err := s.send(ctx, d, payload); err != nil {
+			res, err := s.send(ctx, d, payload)
+			if err != nil {
 				if IsInvalidDevice(err) {
 					removed[d.DeviceToken] = true
 				}
 				logSendError("daily_summary", 0, d, err)
 				continue
 			}
+			logSendSuccess("daily_summary", 0, dateStr, d, res)
 			if err := s.markDelivered(key, now); err != nil {
 				log.Errorf("[APNs] could not mark summary delivery: %s", err)
 			}
@@ -677,22 +703,65 @@ func (s *Scheduler) deliverSummaries(ctx context.Context, userID int64, tasks []
 	}
 }
 
-func (s *Scheduler) send(ctx context.Context, d *Device, payload Payload) error {
-	err := s.APNs.Send(ctx, *d, payload)
+func (s *Scheduler) send(ctx context.Context, d *Device, payload Payload) (*SendResult, error) {
+	current := normalizeEnvironment(d.Environment)
+	d.Environment = current
+	res, err := s.APNs.SendWithResult(ctx, *d, payload)
 	if err == nil {
-		return nil
+		return res, nil
+	}
+	if isBadDeviceToken(err) {
+		alternate := oppositeEnvironment(current)
+		retryDevice := *d
+		retryDevice.Environment = alternate
+		retryRes, retryErr := s.APNs.SendWithResult(ctx, retryDevice, payload)
+		if retryErr == nil {
+			d.Environment = alternate
+			if updateErr := s.updateDeviceEnvironment(d.DeviceToken, alternate); updateErr != nil {
+				log.Errorf("[APNs] could not persist auto-corrected environment device=%s: %s", maskDeviceToken(d.DeviceToken), updateErr)
+			}
+			log.Infof("[APNs] auto-corrected device environment device=%s from=%s to=%s", maskDeviceToken(d.DeviceToken), current, alternate)
+			return retryRes, nil
+		}
+		if IsInvalidDevice(retryErr) {
+			return nil, s.deleteInvalidDevice(d, retryErr)
+		}
+		return nil, retryErr
 	}
 	if IsInvalidDevice(err) {
-		sess := db.NewSession()
-		defer sess.Close()
-		if _, delErr := DeleteDeviceByToken(sess, d.DeviceToken); delErr != nil {
-			return fmt.Errorf("%w (delete invalid device: %v)", err, delErr)
-		}
-		if delErr := sess.Commit(); delErr != nil {
-			return fmt.Errorf("%w (commit invalid device deletion: %v)", err, delErr)
-		}
+		return nil, s.deleteInvalidDevice(d, err)
 	}
-	return err
+	return nil, err
+}
+
+func (s *Scheduler) updateDeviceEnvironment(token, environment string) error {
+	sess := db.NewSession()
+	defer sess.Close()
+	if _, err := UpdateDeviceEnvironment(sess, token, environment); err != nil {
+		return err
+	}
+	return sess.Commit()
+}
+
+func (s *Scheduler) deleteInvalidDevice(d *Device, cause error) error {
+	sess := db.NewSession()
+	defer sess.Close()
+	if _, delErr := DeleteDeviceByToken(sess, d.DeviceToken); delErr != nil {
+		return fmt.Errorf("%w (delete invalid device: %v)", cause, delErr)
+	}
+	if delErr := sess.Commit(); delErr != nil {
+		return fmt.Errorf("%w (commit invalid device deletion: %v)", cause, delErr)
+	}
+	return cause
+}
+
+func logSendSuccess(kind string, taskID int64, date string, d *Device, res *SendResult) {
+	apnsID := ""
+	if res != nil {
+		apnsID = res.APNsID
+	}
+	log.Infof("[APNs] push delivered kind=%s task_id=%d date=%s environment=%s apns_id=%s device_token=%s",
+		kind, taskID, date, d.Environment, apnsID, maskDeviceToken(d.DeviceToken))
 }
 
 func logSendError(kind string, taskID int64, d *Device, err error) {

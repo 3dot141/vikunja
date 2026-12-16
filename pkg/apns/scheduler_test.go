@@ -247,11 +247,103 @@ func TestSchedulerDeletesInvalidDevices(t *testing.T) {
 			})
 
 			require.NoError(t, newScheduler(t, mock, keyPath, cfg).Tick(context.Background(), now))
-			require.Len(t, mock.requestsCopy(), 1)
+			expectedRequests := 1
+			if tc.reason == "BadDeviceToken" {
+				expectedRequests = 2
+			}
+			require.Len(t, mock.requestsCopy(), expectedRequests)
 			_, has := findDevice(t, testTokenA)
 			assert.False(t, has, "invalid device must be removed from apns_devices")
 		})
 	}
+}
+
+func TestSchedulerAutoCorrectsEnvironmentOnBadDeviceToken(t *testing.T) {
+	cleanAPNsTables(t)
+	sandbox := newMockAPNs(t)
+	production := newMockAPNs(t)
+	sandbox.setResponder(func(capturedAPNsRequest) (int, string) {
+		return http.StatusBadRequest, "BadDeviceToken"
+	})
+	production.setResponder(func(capturedAPNsRequest) (int, string) {
+		return http.StatusOK, ""
+	})
+	_, keyPath := newTestKey(t)
+	cfg := newTestSchedulerConfig(sandbox)
+	cfg.DefaultTimezone = "UTC"
+	cfg.SandboxHost = sandbox.url
+	cfg.ProductionHost = production.url
+	saveDevice(t, testDevice(testUserID, testTokenA))
+
+	now := time.Date(2026, 12, 16, 10, 0, 0, 0, time.UTC)
+	task := insertScheduledTask(t, testUserID, testProjectID, func(task *models.Task) {
+		task.Title = "Environment correction"
+		task.DueDate = now
+	})
+
+	readLog := captureStandardLog(t)
+	client := newTestClientWithEnvironments(t, sandbox, production, keyPath)
+	sched := apns.NewScheduler(cfg, client, &apns.DBTaskSource{})
+	require.NoError(t, sched.Tick(context.Background(), now))
+
+	require.Len(t, sandbox.requestsCopy(), 1, "first send uses the recorded sandbox environment")
+	require.Len(t, production.requestsCopy(), 1, "BadDeviceToken retries once on the opposite environment")
+	body := decodedBody(t, production.requestsCopy()[0].Body)
+	assert.Equal(t, "task_reminder", body["kind"])
+
+	device, has := findDevice(t, testTokenA)
+	require.True(t, has, "device must not be deleted when the opposite environment succeeds")
+	assert.Equal(t, "production", device.Environment)
+	assert.EqualValues(t, 1, deliveryCount(t))
+
+	logs := readLog()
+	assert.Contains(t, logs, "[APNs] auto-corrected device environment")
+	assert.Contains(t, logs, "from=sandbox to=production")
+	assert.Contains(t, logs, "[APNs] push delivered")
+	assert.Contains(t, logs, "kind=task_reminder")
+	assert.Contains(t, logs, fmt.Sprintf("task_id=%d", task.ID))
+	assert.Contains(t, logs, "environment=production")
+	assert.Contains(t, logs, "apns_id=test-apns-id")
+	assert.NotContains(t, logs, testTokenA, "logs must redact the device token")
+
+	// The corrected environment is persisted, so later ticks use production
+	// directly and deduplication prevents another send for the same trigger.
+	require.NoError(t, sched.Tick(context.Background(), now))
+	assert.Len(t, sandbox.requestsCopy(), 1)
+	assert.Len(t, production.requestsCopy(), 1)
+}
+
+func TestSchedulerDeletesDeviceWhenBothEnvironmentsRejectBadDeviceToken(t *testing.T) {
+	cleanAPNsTables(t)
+	sandbox := newMockAPNs(t)
+	production := newMockAPNs(t)
+	reject := func(capturedAPNsRequest) (int, string) {
+		return http.StatusBadRequest, "BadDeviceToken"
+	}
+	sandbox.setResponder(reject)
+	production.setResponder(reject)
+	_, keyPath := newTestKey(t)
+	cfg := newTestSchedulerConfig(sandbox)
+	cfg.DefaultTimezone = "UTC"
+	cfg.SandboxHost = sandbox.url
+	cfg.ProductionHost = production.url
+	saveDevice(t, testDevice(testUserID, testTokenA))
+
+	now := time.Date(2026, 12, 16, 10, 0, 0, 0, time.UTC)
+	insertScheduledTask(t, testUserID, testProjectID, func(task *models.Task) {
+		task.Title = "Both environments reject token"
+		task.DueDate = now
+	})
+
+	client := newTestClientWithEnvironments(t, sandbox, production, keyPath)
+	sched := apns.NewScheduler(cfg, client, &apns.DBTaskSource{})
+	require.NoError(t, sched.Tick(context.Background(), now))
+
+	require.Len(t, sandbox.requestsCopy(), 1)
+	require.Len(t, production.requestsCopy(), 1)
+	_, has := findDevice(t, testTokenA)
+	assert.False(t, has, "device is deleted only after the opposite environment also rejects the token")
+	assert.EqualValues(t, 0, deliveryCount(t))
 }
 
 func TestSchedulerDailySummaryChineseAndZeroTodoSkip(t *testing.T) {

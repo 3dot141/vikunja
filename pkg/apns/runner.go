@@ -44,6 +44,10 @@ func StartScheduler(ctx context.Context) func() {
 		log.Errorf("[APNs] could not initialize client, push delivery disabled: %s", err)
 		return func() {}
 	}
+	if _, err := client.ProviderJWT(); err != nil {
+		log.Errorf("[APNs] startup key check failed: %s", err)
+		return func() {}
+	}
 	scheduler := NewScheduler(cfg, client, &DBTaskSource{})
 	runCtx, cancel := context.WithCancel(ctx)
 	done := make(chan struct{})

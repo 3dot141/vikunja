@@ -264,25 +264,36 @@ func (c *Client) hostFor(environment string) string {
 	return c.cfg.SandboxHost
 }
 
+// SendResult carries metadata from a successful APNs delivery.
+type SendResult struct {
+	APNsID string
+}
+
 // Send delivers one payload to a device, setting apns-topic from its bundle ID
 // (or the server default). Returns nil on HTTP 200.
 func (c *Client) Send(ctx context.Context, device Device, payload Payload) error {
+	_, err := c.SendWithResult(ctx, device, payload)
+	return err
+}
+
+// SendWithResult is Send that also returns the APNs response metadata.
+func (c *Client) SendWithResult(ctx context.Context, device Device, payload Payload) (*SendResult, error) {
 	if strings.TrimSpace(device.DeviceToken) == "" {
-		return errors.New("apns: empty device token")
+		return nil, errors.New("apns: empty device token")
 	}
 	jwt, err := c.ProviderJWT()
 	if err != nil {
-		return err
+		return nil, err
 	}
 	body, err := json.Marshal(payload)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	host := c.hostFor(device.Environment)
 	url := host + "/3/device/" + device.DeviceToken
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(body))
 	if err != nil {
-		return err
+		return nil, err
 	}
 	topic := strings.TrimSpace(device.BundleID)
 	if topic == "" {
@@ -299,12 +310,12 @@ func (c *Client) Send(ctx context.Context, device Device, payload Payload) error
 		// net/http errors embed the request URL, which contains the device token;
 		// redact it so scheduler logs never leak tokens.
 		msg := strings.ReplaceAll(err.Error(), device.DeviceToken, "[redacted]")
-		return fmt.Errorf("apns: request failed: %s", msg)
+		return nil, fmt.Errorf("apns: request failed: %s", msg)
 	}
 	defer resp.Body.Close()
 	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if resp.StatusCode == http.StatusOK {
-		return nil
+		return &SendResult{APNsID: strings.TrimSpace(resp.Header.Get("apns-id"))}, nil
 	}
 	var apnsResp struct {
 		Reason string `json:"reason"`
@@ -314,5 +325,5 @@ func (c *Client) Send(ctx context.Context, device Device, payload Payload) error
 	if reason == "" {
 		reason = http.StatusText(resp.StatusCode)
 	}
-	return &Error{StatusCode: resp.StatusCode, Reason: reason, Body: strings.TrimSpace(string(raw))}
+	return nil, &Error{StatusCode: resp.StatusCode, Reason: reason, Body: strings.TrimSpace(string(raw))}
 }

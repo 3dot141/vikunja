@@ -36,6 +36,7 @@ import (
 
 	"code.vikunja.io/api/pkg/apns"
 	"code.vikunja.io/api/pkg/db"
+	"code.vikunja.io/api/pkg/log"
 	"code.vikunja.io/api/pkg/models"
 
 	"github.com/stretchr/testify/require"
@@ -122,6 +123,7 @@ func newMockAPNs(t *testing.T) *mockAPNs {
 			status, reason = responder(captured)
 		}
 		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("apns-id", "test-apns-id")
 		w.WriteHeader(status)
 		if reason != "" {
 			_, _ = w.Write([]byte(`{"reason":"` + reason + `"}`))
@@ -183,6 +185,45 @@ func newTestClient(t *testing.T, m *mockAPNs, keyPath string, now func() time.Ti
 	})
 	require.NoError(t, err)
 	return client
+}
+
+func newTestClientWithEnvironments(t *testing.T, sandbox, production *mockAPNs, keyPath string) *apns.Client {
+	t.Helper()
+	pool := x509.NewCertPool()
+	pool.AddCert(sandbox.server.Certificate())
+	pool.AddCert(production.server.Certificate())
+	httpClient := &http.Client{
+		Timeout: 10 * time.Second,
+		Transport: &http.Transport{
+			TLSClientConfig:   &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12},
+			ForceAttemptHTTP2: true,
+		},
+	}
+	client, err := apns.NewClient(apns.ClientConfig{
+		TeamID:         "TEAMID1234",
+		KeyID:          "KEYID12345",
+		PrivateKeyPath: keyPath,
+		BundleID:       apns.DefaultBundleID,
+		SandboxHost:    sandbox.url,
+		ProductionHost: production.url,
+		HTTPClient:     httpClient,
+	})
+	require.NoError(t, err)
+	return client
+}
+
+func captureStandardLog(t *testing.T) func() string {
+	t.Helper()
+	dir := t.TempDir()
+	log.ConfigureStandardLogger(true, "file", dir, "INFO", "text")
+	t.Cleanup(func() {
+		log.InitLogger()
+	})
+	return func() string {
+		raw, err := os.ReadFile(filepath.Join(dir, "standard.log"))
+		require.NoError(t, err)
+		return string(raw)
+	}
 }
 
 func newTestSchedulerConfig(m *mockAPNs) apns.Config {

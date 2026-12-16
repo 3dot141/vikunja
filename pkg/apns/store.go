@@ -93,6 +93,13 @@ func ListAllDevices(s *xorm.Session) ([]*Device, error) {
 	return devices, nil
 }
 
+// UpdateDeviceEnvironment persists the APNs environment for a device token.
+func UpdateDeviceEnvironment(s *xorm.Session, token, environment string) (int64, error) {
+	return s.Where("device_token = ?", token).
+		Cols("environment", "updated").
+		Update(&Device{Environment: environment, Updated: time.Now().UTC()})
+}
+
 // DeleteDeviceForUser removes token only when it belongs to userID.
 func DeleteDeviceForUser(s *xorm.Session, userID int64, token string) (int64, error) {
 	return s.Where("user_id = ? AND device_token = ?", userID, token).Delete(&Device{})
