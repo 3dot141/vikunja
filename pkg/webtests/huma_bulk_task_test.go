@@ -289,9 +289,18 @@ func TestBulkTaskV2(t *testing.T) {
 			require.NoError(t, err)
 			s := db.NewSession()
 			// testuser1 has write on project 10, so 43 inherits write until this read-only grant.
-			_, err = s.Insert(&models.ProjectUser{UserID: testuser1.ID, ProjectID: 43, Permission: models.PermissionRead})
+			_, err = s.Insert(&models.ProjectUser{
+				UserID:     testuser1.ID,
+				ProjectID:  43,
+				Permission: models.PermissionRead,
+			})
 			require.NoError(t, err)
-			_, err = s.Insert(&models.Task{Title: "task in readonly subproject", ProjectID: 43, Index: 1, CreatedByID: 6})
+			_, err = s.Insert(&models.Task{
+				Title:       "task in readonly subproject",
+				ProjectID:   43,
+				Index:       1,
+				CreatedByID: 6,
+			})
 			require.NoError(t, err)
 			require.NoError(t, s.Commit())
 			require.NoError(t, s.Close())

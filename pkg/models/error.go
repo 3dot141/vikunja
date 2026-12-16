@@ -1085,7 +1085,11 @@ const ErrCodeBulkTaskSelectionConflict = 4044
 
 // HTTPError holds the http error description
 func (err ErrBulkTaskSelectionConflict) HTTPError() web.HTTPError {
-	return web.HTTPError{HTTPCode: http.StatusBadRequest, Code: ErrCodeBulkTaskSelectionConflict, Message: "Provide either task ids or a selector to do bulk editing, not both."}
+	return web.HTTPError{
+		HTTPCode: http.StatusBadRequest,
+		Code:     ErrCodeBulkTaskSelectionConflict,
+		Message:  "Provide either task ids or a selector to do bulk editing, not both.",
+	}
 }
 
 // ErrNoPermissionToSeeTask represents an error where a user does not have the permission to see a task

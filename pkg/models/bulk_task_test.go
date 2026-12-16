@@ -473,7 +473,10 @@ func TestBulkTask_Selector(t *testing.T) {
 				Fields: []string{"priority"},
 				Values: &Task{Priority: 4},
 			},
-			Selector: &BulkTaskSelector{ProjectID: 1, ProjectViewID: 161},
+			Selector: &BulkTaskSelector{
+				ProjectID:     1,
+				ProjectViewID: 161,
+			},
 		}
 		allowed, err := bt.CanUpdate(s, u)
 		require.NoError(t, err)
