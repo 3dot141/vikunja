@@ -19,7 +19,8 @@ test('enables a retained webhook and takes it over without changing its destinat
 		project_id: 1,
 		target_url: targetUrl,
 		created_by_id: formerCreator.id,
-		is_disabled: true,
+		owner_id: formerCreator.id,
+		is_enabled: false,
 	})
 
 	await page.goto('/projects/1/settings/webhooks')
@@ -30,8 +31,7 @@ test('enables a retained webhook and takes it over without changing its destinat
 	let received!: () => void
 	const responseGate = new Promise<void>(resolve => { release = resolve })
 	const requestReceived = new Promise<void>(resolve => { received = resolve })
-	await page.route(`**/api/v2/projects/1/webhooks/${webhook.id}`, async route => {
-		if (route.request().method() !== 'PUT') return route.continue()
+	await page.route(`**/api/v2/projects/1/webhooks/${webhook.id}/enable`, async route => {
 		const response = await route.fetch()
 		received()
 		await responseGate
@@ -56,7 +56,6 @@ test('enables a retained webhook and takes it over without changing its destinat
 	await page.reload()
 	await expect(row).toBeVisible()
 	await expect(row).not.toContainText('Disabled.')
-	await expect(row).toContainText(currentUser.username)
 	const response = await apiContext.get('/api/v2/projects/1/webhooks', {
 		headers: {Authorization: `Bearer ${userToken}`},
 	})
@@ -64,10 +63,11 @@ test('enables a retained webhook and takes it over without changing its destinat
 	expect((await response.json()).items).toEqual([
 		expect.objectContaining({
 			id: webhook.id,
-			is_disabled: false,
+			is_enabled: true,
 			target_url: targetUrl,
 			events: ['task.created'],
-			created_by: expect.objectContaining({id: currentUser.id}),
+			created_by: expect.objectContaining({id: formerCreator.id}),
+			owner: expect.objectContaining({id: currentUser.id}),
 		}),
 	])
 })

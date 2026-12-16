@@ -8,7 +8,7 @@ import {
 	webhookEventsQuery,
 	useCreateWebhookMutation,
 	useDeleteWebhookMutation,
-	useUpdateWebhookMutation,
+	useEnableWebhookMutation,
 	type WebhookScope,
 } from '@/client/queries/webhooks'
 import {useClampedPage} from '@/composables/useClampedPage'
@@ -38,12 +38,12 @@ useClampedPage(currentPage, {data: webhookData, isPlaceholderData})
 const availableEvents = computed(() => eventData.value ?? [])
 const createMutation = useCreateWebhookMutation()
 const deleteMutation = useDeleteWebhookMutation()
-const updateMutation = useUpdateWebhookMutation()
+const enableMutation = useEnableWebhookMutation()
 const loading = computed(() =>
 	isFetching.value
 	|| createMutation.isPending.value
 	|| deleteMutation.isPending.value
-	|| updateMutation.isPending.value,
+	|| enableMutation.isPending.value,
 )
 function emptyDraft(): WebhookWritable & {target_url: string} {
 	return {target_url: '', secret: '', basic_auth_user: '', basic_auth_password: '', events: []}
@@ -151,14 +151,7 @@ function setDeleteButton(id: number | undefined, el: Element | ComponentPublicIn
 async function enable(webhook: Webhook) {
 	if (!webhook.id) return
 	try {
-		await updateMutation.mutateAsync({
-			scope: props.scope,
-			id: webhook.id,
-			body: {
-				events: webhook.events,
-				is_disabled: false,
-			},
-		})
+		await enableMutation.mutateAsync({scope: props.scope, id: webhook.id})
 	} catch {
 		return
 	}
@@ -323,7 +316,7 @@ function doDelete() {
 					<td class="webhook-target-url">
 						{{ w.target_url }}
 						<p
-							v-if="w.is_disabled"
+							v-if="w.is_enabled === false"
 							class="help"
 						>
 							{{ $t('project.webhooks.disabledWarning') }}
@@ -340,9 +333,9 @@ function doDelete() {
 
 					<td class="actions">
 						<XButton
-							v-if="w.is_disabled"
+							v-if="w.is_enabled === false"
 							icon="play"
-							:loading="updateMutation.isPending.value"
+							:loading="enableMutation.isPending.value"
 							@click="enable(w)"
 						>
 							{{ $t('project.webhooks.enable') }}
