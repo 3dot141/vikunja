@@ -98,7 +98,7 @@ describe('project shares', () => {
 		}, 1), {items: []})
 		sdk.projectUsersDelete.mockResolvedValue({})
 		const cleanup = {
-			keep_webhooks: true,
+			delete_webhooks: false,
 			revoke_link_shares: true,
 		}
 		await client.getMutationCache().build(client, deleteProjectUserShareMutationOptions()).execute({

@@ -10,7 +10,7 @@ import {LinkShareFactory} from '../../factories/link_sharing'
 import {WebhookFactory} from '../../factories/webhook'
 import {createProjects} from '../project/prepareProjects'
 
-const DELETE_WEBHOOKS = 'Delete webhooks they created. Unchecked, they transfer to you with the same destination if you can edit the project, otherwise they are disabled. Your own webhooks are deleted if you lose access.'
+const DELETE_WEBHOOKS = 'Delete webhooks they own. Unchecked, they transfer to you with the same destination if you can edit the project, otherwise they are disabled. Your own webhooks are deleted if you lose access.'
 const REVOKE_LINK_SHARES = 'Revoke link shares they created'
 
 async function createMemberData(projectId: number, memberId: number) {
@@ -31,6 +31,7 @@ async function createMemberData(projectId: number, memberId: number) {
 		project_id: projectId,
 		target_url: 'https://example.com/member',
 		created_by_id: memberId,
+		owner_id: memberId,
 	})
 }
 
@@ -45,9 +46,12 @@ async function linkShareNames(apiContext: APIRequestContext, token: string, proj
 	return items.map((share: {name: string}) => share.name).sort()
 }
 
-async function webhookCreators(apiContext: APIRequestContext, token: string, projectId: number) {
+async function webhookUsers(apiContext: APIRequestContext, token: string, projectId: number) {
 	const {items} = await apiGet(apiContext, token, `/projects/${projectId}/webhooks`)
-	return items.map((webhook: {created_by: {id: number}}) => webhook.created_by.id)
+	return items.map((webhook: {created_by: {id: number}, owner: {id: number}}) => ({
+		createdBy: webhook.created_by.id,
+		owner: webhook.owner.id,
+	}))
 }
 
 test.describe('Removing project access', () => {
@@ -142,11 +146,11 @@ test.describe('Removing project access', () => {
 		await expect(dialog.getByRole('checkbox', {name: REVOKE_LINK_SHARES})).not.toBeChecked()
 		await dialog.getByRole('button', {name: 'Do it!'}).click()
 		await expect(row).toHaveCount(0)
-		await expect.poll(() => webhookCreators(apiContext, userToken, 1)).toEqual([])
+		await expect.poll(() => webhookUsers(apiContext, userToken, 1)).toEqual([])
 		await expect.poll(() => linkShareNames(apiContext, userToken, 1)).toEqual(['Member link', 'Owner link'])
 	})
 
-	test('keeps webhooks for the owner and revokes link shares', async ({
+	test('transfers kept webhooks to you and revokes link shares', async ({
 		authenticatedPage: page,
 		apiContext,
 		userToken,
@@ -174,7 +178,10 @@ test.describe('Removing project access', () => {
 		await dialog.getByRole('checkbox', {name: REVOKE_LINK_SHARES}).check()
 		await dialog.getByRole('button', {name: 'Do it!'}).click()
 		await expect(row).toHaveCount(0)
-		await expect.poll(() => webhookCreators(apiContext, userToken, 1)).toEqual([1])
+		await expect.poll(() => webhookUsers(apiContext, userToken, 1)).toEqual([{
+			createdBy: member.id,
+			owner: 1,
+		}])
 		await expect.poll(() => linkShareNames(apiContext, userToken, 1)).toEqual(['Owner link'])
 	})
 
@@ -212,7 +219,7 @@ test.describe('Removing project access', () => {
 		await dialog.getByRole('button', {name: 'Do it!'}).click()
 		await expect(row).toHaveCount(0)
 		await expect.poll(() => linkShareNames(apiContext, userToken, 1)).toEqual(['Owner link'])
-		await expect.poll(() => webhookCreators(apiContext, userToken, 1)).toEqual([])
+		await expect.poll(() => webhookUsers(apiContext, userToken, 1)).toEqual([])
 	})
 })
 
@@ -261,7 +268,7 @@ test.describe('Moving a project', () => {
 		await createMemberData(child.id, member.id)
 		await clearParentAndSave(page, child.id)
 		const dialog = page.getByRole('dialog', {name: 'Some users will lose access'})
-		await expect(dialog).toContainText('They created 1 webhook and 1 link share there.')
+		await expect(dialog).toContainText('They have 1 webhook and 1 link share there.')
 		await dialog.getByRole('checkbox', {name: DELETE_WEBHOOKS}).uncheck()
 		await dialog.getByRole('checkbox', {name: REVOKE_LINK_SHARES}).check()
 		await dialog.getByRole('button', {name: 'Do it!'}).click()
@@ -269,7 +276,10 @@ test.describe('Moving a project', () => {
 		await expect
 			.poll(async () => (await apiGet(apiContext, userToken, `/projects/${child.id}`)).parent_project_id)
 			.toBe(0)
-		await expect.poll(() => webhookCreators(apiContext, userToken, child.id)).toEqual([1])
+		await expect.poll(() => webhookUsers(apiContext, userToken, child.id)).toEqual([{
+			createdBy: member.id,
+			owner: 1,
+		}])
 		await expect.poll(() => linkShareNames(apiContext, userToken, child.id)).toEqual(['Owner link'])
 	})
 
@@ -292,7 +302,10 @@ test.describe('Moving a project', () => {
 			exact: true,
 		})).toBeFocused()
 		expect((await apiGet(apiContext, userToken, `/projects/${child.id}`)).parent_project_id).toBe(parent.id)
-		expect(await webhookCreators(apiContext, userToken, child.id)).toEqual([member.id])
+		expect(await webhookUsers(apiContext, userToken, child.id)).toEqual([{
+			createdBy: member.id,
+			owner: member.id,
+		}])
 	})
 
 	test('moves without asking when nobody loses webhooks or link shares', async ({

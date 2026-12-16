@@ -13,8 +13,8 @@
 	<div class="cleanup-options">
 		<FormCheckbox
 			v-if="perspective === 'others'"
-			:model-value="!cleanup.keep_webhooks"
-			@update:modelValue="deleteWebhooks => cleanup = {...cleanup, keep_webhooks: !deleteWebhooks}"
+			:model-value="cleanup.delete_webhooks"
+			@update:modelValue="deleteWebhooks => cleanup = {...cleanup, delete_webhooks: deleteWebhooks}"
 		>
 			{{ $t('project.share.accessCleanup.others.deleteWebhooks') }}
 		</FormCheckbox>

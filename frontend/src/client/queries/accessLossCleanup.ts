@@ -12,7 +12,7 @@ export type AccessLossChoice = AccessLossCleanup | {ask_before_access_loss: true
 
 export function defaultAccessLossCleanup(): AccessLossCleanup {
 	return {
-		keep_webhooks: false,
+		delete_webhooks: true,
 		revoke_link_shares: false,
 	}
 }

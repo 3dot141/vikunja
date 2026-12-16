@@ -75,7 +75,7 @@ describe('useAccessLossConfirmation', () => {
 		secondRequest.reject(conflict())
 		await nextTick()
 		cleanup.value = {
-			keep_webhooks: true,
+			delete_webhooks: false,
 			revoke_link_shares: true,
 		}
 
@@ -94,7 +94,7 @@ describe('useAccessLossConfirmation', () => {
 			linkShares: 1,
 		})
 		expect(cleanup.value).toEqual({
-			keep_webhooks: true,
+			delete_webhooks: false,
 			revoke_link_shares: true,
 		})
 		expect(await firstResult).toBe(false)
@@ -102,7 +102,7 @@ describe('useAccessLossConfirmation', () => {
 		expect(await secondResult).toBe(true)
 		expect(first).toHaveBeenCalledOnce()
 		expect(second).toHaveBeenLastCalledWith({
-			keep_webhooks: true,
+			delete_webhooks: false,
 			revoke_link_shares: true,
 		})
 		expect(counts.value).toBeNull()
