@@ -24,7 +24,6 @@ import (
 	"xorm.io/xorm"
 )
 
-// BulkTaskSelector picks tasks the way the task list of a project view does.
 type BulkTaskSelector struct {
 	ProjectID          int64  `json:"project_id" required:"true" doc:"The project to select tasks from. Needs read access. Saved filters are not accepted."`
 	ProjectViewID      int64  `json:"project_view_id" required:"true" doc:"The view of that project to select tasks from. Its own filter and search apply on top of the rest of the selector."`
@@ -35,7 +34,6 @@ type BulkTaskSelector struct {
 	FilterTimezone     string `json:"filter_timezone" doc:"The time zone in which dates like \"now\" in the filter are resolved, e.g. Europe/Berlin."`
 }
 
-// resolveSelection turns the selector into TaskIDs.
 func (bt *BulkTaskUpdate) resolveSelection(s *xorm.Session, a web.Auth) error {
 	if bt.Selector == nil {
 		return nil
