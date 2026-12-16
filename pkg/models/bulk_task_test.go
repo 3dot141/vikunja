@@ -500,21 +500,38 @@ func TestBulkTask_MoveIntoBucket(t *testing.T) {
 
 	addBucket := func(t *testing.T, s *xorm.Session, viewID, limit int64) *Bucket {
 		t.Helper()
-		b := &Bucket{Title: "landing", ProjectViewID: viewID, Limit: limit, CreatedByID: 1, Position: 100}
+		b := &Bucket{
+			Title:         "landing",
+			ProjectViewID: viewID,
+			Limit:         limit,
+			CreatedByID:   1,
+			Position:      100,
+		}
 		_, err := s.Insert(b)
 		require.NoError(t, err)
 		return b
 	}
 	seat := func(t *testing.T, s *xorm.Session, taskID, viewID, bucketID int64, position float64) {
 		t.Helper()
-		require.NoError(t, (&TaskBucket{TaskID: taskID, ProjectViewID: viewID, BucketID: bucketID}).upsert(s))
-		require.NoError(t, upsertTaskPosition(s, &TaskPosition{TaskID: taskID, ProjectViewID: viewID, Position: position}))
+		require.NoError(t, (&TaskBucket{
+			TaskID:        taskID,
+			ProjectViewID: viewID,
+			BucketID:      bucketID,
+		}).upsert(s))
+		require.NoError(t, upsertTaskPosition(s, &TaskPosition{
+			TaskID:        taskID,
+			ProjectViewID: viewID,
+			Position:      position,
+		}))
 	}
 	move := func(s *xorm.Session, ids []int64, bucketID int64) (*BulkTaskUpdate, error) {
 		bt := &BulkTaskUpdate{BulkTask: BulkTask{
 			TaskIDs: ids,
 			Fields:  []string{"project_id", "bucket_id"},
-			Values:  &Task{ProjectID: targetProject, BucketID: bucketID},
+			Values: &Task{
+				ProjectID: targetProject,
+				BucketID:  bucketID,
+			},
 		}}
 		allowed, err := bt.CanUpdate(s, u)
 		if err != nil || !allowed {
@@ -645,7 +662,11 @@ func TestBulkTask_MoveIntoBucket(t *testing.T) {
 		bt := &BulkTaskUpdate{BulkTask: BulkTask{
 			TaskIDs: []int64{19},
 			Fields:  []string{"project_id", "bucket_id", "done"},
-			Values:  &Task{ProjectID: targetProject, BucketID: doneBucket, Done: false},
+			Values: &Task{
+				ProjectID: targetProject,
+				BucketID:  doneBucket,
+				Done:      false,
+			},
 		}}
 		require.NoError(t, bt.Update(s, u))
 		require.NoError(t, s.Commit())
@@ -730,7 +751,10 @@ func TestBulkTask_MoveIntoBucket(t *testing.T) {
 		bt := &BulkTask{
 			TaskIDs: []int64{19},
 			Fields:  []string{"project_id", "bucket_id"},
-			Values:  &Task{ProjectID: targetProject, BucketID: bucket.ID},
+			Values: &Task{
+				ProjectID: targetProject,
+				BucketID:  bucket.ID,
+			},
 		}
 		require.NoError(t, bt.Update(s, u))
 		require.NoError(t, s.Commit())
@@ -745,7 +769,11 @@ func TestBulkTask_MoveIntoBucket(t *testing.T) {
 		bt := &BulkTaskUpdate{BulkTask: BulkTask{
 			TaskIDs: []int64{19},
 			Fields:  []string{"title", "bucket_id"},
-			Values:  &Task{Title: "retitled", ProjectID: targetProject, BucketID: 99999},
+			Values: &Task{
+				Title:     "retitled",
+				ProjectID: targetProject,
+				BucketID:  99999,
+			},
 		}}
 		require.NoError(t, bt.Update(s, u))
 		require.NoError(t, s.Commit())

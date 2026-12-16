@@ -365,7 +365,12 @@ func TestBulkTaskV2(t *testing.T) {
 			t.Helper()
 			s := db.NewSession()
 			defer s.Close()
-			b := &models.Bucket{Title: "landing", ProjectViewID: viewID, CreatedByID: 1, Position: 100}
+			b := &models.Bucket{
+				Title:         "landing",
+				ProjectViewID: viewID,
+				CreatedByID:   1,
+				Position:      100,
+			}
 			_, err := s.Insert(b)
 			require.NoError(t, err)
 			require.NoError(t, s.Commit())
