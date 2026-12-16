@@ -1446,7 +1446,7 @@ func (err ErrTaskReferenceDoesNotExist) Error() string {
 }
 
 // ErrCodeTaskReferenceDoesNotExist holds the unique world-error code of this error
-const ErrCodeTaskReferenceDoesNotExist = 4043
+const ErrCodeTaskReferenceDoesNotExist = 4044
 
 // HTTPError holds the http error description
 func (err ErrTaskReferenceDoesNotExist) HTTPError() web.HTTPError {
