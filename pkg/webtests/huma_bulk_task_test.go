@@ -255,6 +255,7 @@ func TestBulkTaskV2(t *testing.T) {
 		t.Run("zero project and view ids are rejected", func(t *testing.T) {
 			rec, _ := put(t, `{"selector":{"project_id":0,"project_view_id":0},"fields":["title"],"values":{"title":"shouldnothappen"}}`)
 			require.Equal(t, http.StatusBadRequest, rec.Code, "body: %s", rec.Body.String())
+			assert.Contains(t, rec.Body.String(), `"code":2002`)
 			db.AssertMissing(t, "tasks", map[string]interface{}{"title": "shouldnothappen"})
 		})
 
